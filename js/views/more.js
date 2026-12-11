@@ -11,6 +11,7 @@ export function moreView(root, ctx) {
   fill(root, 
     h('div.topbar', h('h1', 'More')),
     h('div.list',
+      h('a.item', { href: '#/guide' }, h('div.main', h('div.title', 'User guide'), h('div.sub', 'How to use every feature'))),
       h('a.item', { href: '#/captures' }, h('div.main', h('div.title', 'Captures'), h('div.sub', 'Notes and photos waiting to be filed'))),
       h('a.item', { href: '#/products' }, h('div.main', h('div.title', 'Price and colours'), h('div.sub', 'Set the price and launch colours for each size'))),
       h('div.item', h('div.main', h('div.title', 'Coming in Phase 2'), h('div.sub', 'Approvals, waiting list and drops, Pour Recipe Lab, 3D viewers'))),

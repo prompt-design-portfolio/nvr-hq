@@ -97,6 +97,22 @@ export async function photoUrl(path) {
   return url;
 }
 
+// ---- documents from the brain (the user guide) ----------------------------
+// Read fresh when there is signal; otherwise the copy saved on this phone.
+export async function readDoc(path) {
+  const saved = (await getSealed(S.key, 'docs').catch(() => null)) || {};
+  try {
+    const { text } = await S.gh.file(path);
+    saved[path] = { text, at: nowStamp() };
+    await putSealed(S.key, 'docs', saved);
+    return { text, fresh: true };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) { await lockOut(e.message); throw e; }
+    if (saved[path]) return { text: saved[path].text, fresh: false, at: saved[path].at };
+    throw e;
+  }
+}
+
 // ---- saving ------------------------------------------------------------
 // rec: the full new record. base: the record as it was when the owner opened
 // it (null for a new file). Returns problems if the record breaks the rules.
@@ -165,6 +181,7 @@ async function lockOut(message) {
   S.authError = message;
   S.files = {}; S.paths = {}; S.syncedAt = null;
   await persistCache();
+  await putSealed(S.key, 'docs', {});
   changed();
 }
 export async function replaceToken(token) {

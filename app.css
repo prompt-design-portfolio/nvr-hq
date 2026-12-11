@@ -187,3 +187,21 @@ button.main { display: block; min-height: 44px; padding: 0; border: 0; backgroun
 
 /* "Take it" on a task with no owner: one tap makes it yours. */
 .item .take { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: 15px; border: 1px solid var(--gold); color: var(--gold); background: transparent; }
+
+/* Documents such as the user guide. */
+.doc { line-height: 1.55; }
+.doc h2 { margin-top: 30px; }
+.doc h3 { font-size: 17px; margin: 22px 0 8px; }
+.doc h4 { font-size: 15px; margin: 18px 0 6px; }
+.doc p { margin: 10px 0; }
+.doc ul, .doc ol { padding-left: 28px; margin: 8px 0; }
+.doc li { margin: 6px 0; }
+.doc li > p { margin: 6px 0; }
+.doc hr { border: 0; border-top: 1px solid var(--line); margin: 26px 0; }
+.doc code { font-size: 14px; background: var(--panel); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.doc a { overflow-wrap: anywhere; }
+.doc .table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; }
+.doc table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.doc th { color: var(--gold); font-weight: 600; }
+.doc tr:last-child td { border-bottom: 0; }
