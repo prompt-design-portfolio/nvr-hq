@@ -1,0 +1,35 @@
+// More: who is signed in, sync, lock, sign out.
+import { h, fill, icon, niceDate } from '../util.js';
+import { state, sync, flush } from '../store.js';
+import { CONFIG } from '../github.js';
+import { wipe } from '../vault.js';
+import { VERSION } from '../version.js';
+
+export function moreView(root, ctx) {
+  const S = state();
+  const waiting = S.queue.length;
+  fill(root, 
+    h('div.topbar', h('h1', 'More')),
+    h('div.list',
+      h('a.item', { href: '#/captures' }, h('div.main', h('div.title', 'Captures'), h('div.sub', 'Notes and photos waiting to be filed'))),
+      h('a.item', { href: '#/products' }, h('div.main', h('div.title', 'Price and colours'), h('div.sub', 'Set the price and launch colours for each size'))),
+      h('div.item', h('div.main', h('div.title', 'Coming in Phase 2'), h('div.sub', 'Approvals, waiting list and drops, Pour Recipe Lab, 3D viewers'))),
+      h('div.item', h('div.main', h('div.title', 'Coming in Phase 4'), h('div.sub', 'Library, scorecard')))),
+    h('h2', 'This phone'),
+    h('dl.kv.card',
+      h('dt', 'Signed in as'), h('dd', `${S.me} (GitHub: ${S.login})`),
+      h('dt', 'Brain'), h('dd', `${CONFIG.owner}/${CONFIG.repo}, ${CONFIG.branch}`),
+      h('dt', 'Last synced'), h('dd', S.syncedAt ? `${niceDate(S.syncedAt)} ${S.syncedAt.slice(11, 16)}` : 'Never'),
+      h('dt', 'Waiting to send'), h('dd', String(waiting)),
+      S.error ? [h('dt', 'Problem'), h('dd.late', S.error === 'offline' ? 'No signal' : S.error)] : null,
+      h('dt', 'Version'), h('dd', VERSION)),
+    h('div.stack', { style: 'margin-top:14px' },
+      h('button.wide', { onclick: async () => { await flush(); await sync(); ctx.redraw(); } }, icon('sync'), S.syncing ? 'Syncing…' : 'Sync now'),
+      h('button.wide', { onclick: () => location.reload() }, 'Lock now'),
+      h('button.wide.danger', { onclick: async () => {
+        const warn = waiting ? `${waiting} save(s) have not been sent yet and will be lost. ` : '';
+        if (confirm(`${warn}Sign this phone out of NVR HQ? You will need your token again.`)) { await wipe(); location.reload(); }
+      } }, 'Sign out this phone')),
+    h('p.small.muted', { style: 'margin-top:18px' }, 'If this phone is lost: sign in to github.com on any device, go to Settings → Developer settings → Personal access tokens, and delete the NVR HQ token. The hub on the lost phone stops working at once.'),
+  );
+}

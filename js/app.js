@@ -1,0 +1,113 @@
+// NVR HQ: starts the hub, handles sign-in and moves between screens.
+import { h, icon } from './util.js';
+import { hasVault } from './vault.js';
+import * as store from './store.js';
+import { setupScreen, unlockScreen } from './views/gate.js';
+import { todayView } from './views/today.js';
+import { crmView, contactView, logVisit } from './views/crm.js';
+import { tasksView, newTask } from './views/tasks.js';
+import { capture, capturesView } from './views/capture.js';
+import { moreView } from './views/more.js';
+import { productsView } from './views/products.js';
+
+const root = document.getElementById('root');
+const LOCK_AFTER_MS = 10 * 60 * 1000;
+let me = null;
+const view = {}; // remembered filters per screen
+
+function parseHash() {
+  const [p, q] = location.hash.replace(/^#\/?/, '').split('?');
+  const parts = (p || 'today').split('/');
+  const params = Object.fromEntries(new URLSearchParams(q || ''));
+  return { parts, params };
+}
+
+function render(opts = {}) {
+  const { parts, params } = parseHash();
+  const screen = parts[0];
+  const main = h('main#app');
+  const ctx = {
+    me, ...(view[screen] || {}), ...params, ...opts,
+    go: (patch) => { view[screen] = { ...(view[screen] || {}), ...patch }; render(); },
+    redraw: (o) => { view[screen] = { ...(view[screen] || {}), q: ctx.q }; render(o); },
+  };
+  if (screen === 'today') todayView(main, ctx);
+  else if (screen === 'crm' && parts[1]) contactView(main, ctx, parts[1]);
+  else if (screen === 'crm') crmView(main, ctx);
+  else if (screen === 'tasks') tasksView(main, ctx);
+  else if (screen === 'captures') capturesView(main, ctx);
+  else if (screen === 'more') moreView(main, ctx);
+  else if (screen === 'products') productsView(main, ctx);
+  else todayView(main, ctx);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const nav = h('nav.tabs', { 'aria-label': 'Main' },
+    tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
+    h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
+    tab('#/tasks', 'tasks', 'Tasks'), tab('#/more', 'more', 'More'));
+  const S = store.state();
+  // GitHub refused this phone's token: the phone's copy of the brain is
+  // already gone. Show nothing but the way back in.
+  if (S.authError) { root.replaceChildren(tokenScreen(S)); return; }
+  const scrollY = opts.keepScroll === false ? 0 : window.scrollY;
+  root.replaceChildren(main, nav);
+  if (opts.keepFocus || opts.keepScroll !== false) window.scrollTo(0, scrollY);
+}
+
+function tokenScreen(S) {
+  const unsent = S.queue.length;
+  const input = h('input#newtoken', { type: 'password', autocomplete: 'off', placeholder: 'github_pat_…', 'aria-label': 'New token' });
+  const msg = h('p.small', { role: 'status' });
+  const go = h('button.primary.big.wide', { onclick: async () => {
+    const t = input.value.trim();
+    if (!t) { msg.textContent = 'Paste the new token first.'; return; }
+    go.disabled = true; msg.textContent = 'Checking…';
+    try { await store.replaceToken(t); render(); }
+    catch (e) { go.disabled = false; msg.textContent = `That token did not work: ${e.message}`; }
+  } }, 'Use this token');
+  return h('main#app', h('div.stack',
+    h('h1', 'Sign in again'),
+    h('p', S.authError),
+    h('p', 'For safety, this phone has dropped its copy of the records.'),
+    unsent ? h('p', h('strong', `${unsent} save${unsent > 1 ? 's are' : ' is'} kept on this phone`), ' and will send once a new token works.') : null,
+    h('p.small.muted', 'Make a new token (see docs/guides/hub-setup.md, step 4) and paste it here.'),
+    input, go, msg,
+    h('button.wide', { onclick: async () => {
+      if (confirm(`Sign this phone out?${unsent ? ` ${unsent} unsent save${unsent > 1 ? 's' : ''} will be lost.` : ''}`)) { const { wipe } = await import('./vault.js'); await wipe(); location.reload(); }
+    } }, 'Sign out this phone')));
+}
+
+async function addMenu() {
+  const { sheet } = await import('./util.js');
+  sheet(close => [h('div.grab'), h('div.stack',
+    h('button.primary.big.wide', { onclick: () => { close(); logVisit(me); } }, icon('visit'), 'Log a visit'),
+    h('button.big.wide', { onclick: () => { close(); capture(me); } }, icon('note'), 'Quick capture'),
+    h('button.big.wide', { onclick: () => { close(); newTask(me); } }, icon('plus'), 'New task'))]);
+}
+
+async function signedIn(session) {
+  me = session.me;
+  await store.start(session);
+  let lastHash = location.hash;
+  store.onChange(() => {
+    // Re-draw the current screen when data changes, unless a form is open.
+    if (!document.querySelector('.sheet')) render({ keepScroll: true });
+  });
+  window.addEventListener('hashchange', () => { if (location.hash !== lastHash) { lastHash = location.hash; render({ keepScroll: false }); } });
+  render();
+  store.sync();
+  window.addEventListener('online', () => store.sync());
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (Date.now() - hiddenAt > LOCK_AFTER_MS && hiddenAt) location.reload();
+    else store.sync();
+  });
+  setInterval(() => { if (!document.hidden) store.sync(); }, 120000);
+}
+
+function boot() {
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (hasVault()) unlockScreen(root, signedIn);
+  else setupScreen(root, signedIn);
+}
+boot();

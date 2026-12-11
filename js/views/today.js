@@ -1,0 +1,84 @@
+// Today: what this owner should do now, drawn from tasks, the launch plan,
+// CRM next steps and anything waiting for approval.
+import { h, fill, icon, today, addDays, daysBetween, niceDate, longDate, sundayOf } from '../util.js';
+import { data, state, resolve, discard } from '../store.js';
+import { taskRow, forPerson, newTask } from './tasks.js';
+import { logVisit, contactRow } from './crm.js';
+import { capture } from './capture.js';
+import { STAGE_LABELS } from '../schema.js';
+
+export function todayView(root, ctx) {
+  const d = data();
+  const S = state();
+  const who = ctx.who || ctx.me;
+  const t = today();
+  const sched = d.schedule;
+  const launch = sched.launch_latest || null; // never guess the launch date
+  const left = launch ? daysBetween(t, launch) : null;
+  const stage = (sched.stages || []).find(s => t >= s.from && t <= s.to);
+  const first = sched.plan_start;
+
+  const open = d.tasks.filter(x => x.status !== 'done' && forPerson(x, who));
+  const late = open.filter(x => x.due && x.due < t).sort((a, b) => a.due.localeCompare(b.due));
+  const due = open.filter(x => x.due === t);
+  const soon = open.filter(x => x.due && x.due > t && x.due <= addDays(sundayOf(t), 7)).sort((a, b) => a.due.localeCompare(b.due));
+  const blocked = open.filter(x => x.status === 'blocked');
+  // Owners assign themselves (11 Dec 2026): unowned work due by next Sunday is
+  // shown to both, with a one-tap "Take it".
+  const noOwner = d.tasks.filter(x => x.status !== 'done' && x.owner === 'Unassigned').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const grabs = noOwner.filter(x => x.due && x.due <= addDays(sundayOf(t), 7));
+  const unowned = noOwner.filter(x => !grabs.includes(x) && x.due && x.due <= addDays(t, 45));
+
+  const crm = d.contacts.filter(c => c.nextDate && c.nextOwner === who);
+  const crmLate = crm.filter(c => c.nextDate < t);
+  const crmToday = crm.filter(c => c.nextDate === t);
+  const approvals = d.approvals.filter(a => a.status === 'awaiting');
+  const captures = d.captures.filter(c => c.status === 'new' && c.by === who);
+  const fixed = (sched.fixed_dates || []).filter(f => (f.end || f.date) >= t && f.date <= addDays(t, 45));
+  const checks = (sched.checkpoints || []).filter(c => c.date >= t && c.date <= addDays(t, 45));
+
+  const conflicts = S.queue.filter(o => o.conflict);
+  const waiting = S.queue.filter(o => !o.conflict);
+
+  const section = (title, items, empty) => items.length ? [h('h2', title), h('div.list', ...items)] : (empty ? [h('h2', title), h('p.empty', empty)] : []);
+
+  fill(root, 
+    h('div.topbar', h('div', { style: 'flex:1' }, h('h1', 'Today'), h('div.small.muted', longDate(t))),
+      h('div.who', { role: 'group', 'aria-label': 'Show today for' }, ...['Corey', 'James'].map(n =>
+        h('button.chip', { 'aria-pressed': String(n === who), onclick: () => ctx.go({ who: n }) }, n)))),
+
+    ...conflicts.map(op => h('div.banner.warn', { role: 'alert' },
+      h('p', h('strong', 'Two changes clashed. '), `Someone else changed ${op.conflict.fields.map(f => f.field).join(', ')} in "${op.next.title || op.next.name || op.path}" while you did.`),
+      ...op.conflict.fields.map(f => h('p.small', `${f.field}: yours "${f.mine ?? '(empty)'}", theirs "${f.theirs ?? '(empty)'}"`)),
+      h('p.small.muted', 'Your other changes to this record are kept either way.'),
+      h('div.row', h('button.grow', { onclick: () => resolve(op.id, 'theirs') }, 'Use theirs here'), h('button.primary.grow', { onclick: () => resolve(op.id, 'mine') }, 'Keep mine here')))),
+    waiting.some(o => o.error) ? h('div.banner.warn', h('p', 'A save could not be sent: ', waiting.find(o => o.error).error),
+      h('button', { onclick: () => { const o = waiting.find(x => x.error); if (confirm('Throw this save away?')) discard(o.id); } }, 'Throw it away')) : null,
+    waiting.length ? h('div.banner', { role: 'status' }, `${waiting.length} save${waiting.length > 1 ? 's' : ''} waiting to send. `, S.error === 'offline' ? 'No signal; they go when you are back online.' : 'Sending…') : null,
+
+    h('section.hero', { 'aria-label': 'Countdown to launch' },
+      h('div.count', left === null ? '?' : left >= 0 ? String(left) : 'Live'),
+      h('div', left === null ? 'Launch date missing from data/launch/schedule.yaml' : left >= 0 ? `days to launch · ${niceDate(launch)} at the latest` : 'Launched'),
+      h('div.stage.small.muted', stage ? `${stage.name}: "${stage.message}"` : first && t < first ? `The 16-week plan starts ${niceDate(first, true)}` : '')),
+
+    h('div.quick',
+      h('button.primary', { onclick: () => logVisit(ctx.me) }, icon('visit'), 'Log a visit'),
+      h('button', { onclick: () => capture(ctx.me) }, icon('note'), 'Capture'),
+      h('button', { onclick: () => newTask(ctx.me) }, icon('plus'), 'Task')),
+
+    ...(approvals.length ? section(`Waiting for your yes or no · ${approvals.length}`, approvals.map(a => h('div.item', h('div.main', h('div.title', a.title), h('div.sub', `${a.kind} to ${a.to} · drafted by ${a.drafted_by}`))))) : []),
+    ...section('Late', [...late.map(x => taskRow(x, { showOwner: false })), ...crmLate.map(c => contactRow(c, ctx, true))]),
+    ...section('Today', [...due.map(x => taskRow(x, { showOwner: false })), ...crmToday.map(c => contactRow(c, ctx, true))],
+      late.length ? null : 'Nothing due today.'),
+    ...section('This week and next', soon.map(x => taskRow(x, { showOwner: false }))),
+    ...section(`No owner yet · ${grabs.length}`, grabs.map(x => taskRow(x, { takeAs: ctx.me }))),
+    ...section('Blocked', blocked.filter(x => !late.includes(x)).map(x => taskRow(x, { showOwner: false }))),
+    ...section('Coming up', [...fixed.map(f => h('div.item', h('div.main', h('div.title', f.what), h('div.sub', niceDate(f.date, true) + (f.end ? ` to ${niceDate(f.end)}` : ''))), h('span.badge.gold', 'Fixed'))),
+      ...checks.map(c => h('div.item', h('div.main', h('div.title', c.what), h('div.sub', niceDate(c.date, true))), h('span.badge', 'Checkpoint')))]),
+    unowned.length ? h('a.card', { href: '#/tasks?filter=Unassigned', style: 'display:block;margin-top:22px;text-decoration:none;color:inherit' },
+      h('strong', `${unowned.length} more task${unowned.length > 1 ? 's' : ''} in the next 45 days ${unowned.length > 1 ? 'have' : 'has'} no owner`), h('div.small.muted', 'Tap to see them and take yours.')) : null,
+    captures.length ? h('a.card', { href: '#/captures', style: 'display:block;margin-top:10px;text-decoration:none;color:inherit' },
+      h('strong', `${captures.length} capture${captures.length > 1 ? 's' : ''} waiting to be filed`), h('div.small.muted', 'The chief of staff files them three times a day.')) : null,
+    h('p.small.muted', { style: 'margin-top:26px' }, S.syncedAt ? `Up to date as of ${niceDate(S.syncedAt)} ${S.syncedAt.slice(11, 16)}` : 'Not synced yet', S.error === 'offline' ? ' · no signal' : ''),
+  );
+}

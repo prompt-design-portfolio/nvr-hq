@@ -1,0 +1,301 @@
+// The phone's copy of the brain, and every save back to it.
+//
+// Reading: the whole list of files comes from GitHub in one request; only
+// files that changed since last time are downloaded. The copy is kept
+// (scrambled) on the phone, so the hub works with no signal.
+//
+// Saving: every save goes into a queue first, shows on screen at once, and is
+// sent to GitHub in order. With no signal it waits and is sent the next time
+// the hub is open with signal.
+//
+// Two people saving the same record: GitHub refuses a save made from an old
+// version. The hub then fetches the latest, and if the two saves changed
+// different fields it combines them. If both changed the same field it asks
+// the owner which to keep. Nothing is overwritten without someone choosing.
+import { GitHub, Offline, ApiError } from './github.js';
+import { putSealed, getSealed } from './vault.js';
+import { parseRecord, serializeRecord, parseYaml } from './record.js';
+import { validate, typeForPath } from './schema.js';
+import { nowStamp } from './util.js';
+import { merge } from './merge.js';
+export { merge };
+
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|launch\/[^/]+\.yaml|team\.yaml)$/;
+
+const S = {
+  key: null, gh: null, me: null, login: null,
+  files: {},        // path -> { sha, text }   (text records we use)
+  paths: {},        // path -> sha             (every file under data/, photos too)
+  queue: [],        // unsent saves
+  syncedAt: null, syncing: false, flushing: false, error: null, authError: null,
+  version: 0,
+};
+const listeners = new Set();
+export const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+function changed() { S.version++; model = null; listeners.forEach(fn => fn()); }
+export const state = () => S;
+
+export async function start({ key, token, me, login }) {
+  Object.assign(S, { key, me, login, gh: new GitHub(token) });
+  const cache = await getSealed(key, 'cache').catch(() => null);
+  if (cache) Object.assign(S, { files: cache.files || {}, paths: cache.paths || {}, syncedAt: cache.syncedAt || null });
+  S.queue = (await getSealed(key, 'queue').catch(() => null)) || [];
+  changed();
+}
+const persistCache = () => putSealed(S.key, 'cache', { files: S.files, paths: S.paths, syncedAt: S.syncedAt });
+const persistQueue = () => putSealed(S.key, 'queue', S.queue);
+const pendingPaths = () => new Set(S.queue.flatMap(op => [op.path, op.photo?.path].filter(Boolean)));
+
+// ---- reading -----------------------------------------------------------
+let again = false;
+export async function sync() {
+  if (!S.gh) return;
+  if (S.syncing) { again = true; return; } // run once more when this one ends
+  S.syncing = true; S.error = null; changed();
+  try {
+    await flush();
+    const t = await S.gh.tree();
+    const pending = pendingPaths();
+    const paths = {};
+    for (const e of t.tree) if (e.type === 'blob' && e.path.startsWith('data/')) paths[e.path] = e.sha;
+    const need = Object.keys(paths).filter(p => WANT.test(p) && !pending.has(p) && S.files[p]?.sha !== paths[p]);
+    const got = {};
+    for (let i = 0; i < need.length; i += 8) {
+      await Promise.all(need.slice(i, i + 8).map(async p => {
+        const b = await S.gh.blob(paths[p]);
+        got[p] = { sha: paths[p], text: decodeB64(b.content) };
+      }));
+    }
+    for (const p of Object.keys(S.files)) if (!(p in paths) && !pending.has(p)) delete S.files[p];
+    Object.assign(S.files, got);
+    for (const p of pending) if (S.paths[p] !== undefined && !(p in paths)) paths[p] = S.paths[p];
+    S.paths = paths;
+    S.syncedAt = nowStamp();
+    S.authError = null;
+    await persistCache();
+  } catch (e) {
+    if (e instanceof Offline) S.error = 'offline';
+    else if (e instanceof ApiError && e.status === 401) await lockOut(e.message);
+    else S.error = e.message;
+  } finally {
+    S.syncing = false; changed();
+    if (again) { again = false; sync(); }
+  }
+}
+const decodeB64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, '')), c => c.charCodeAt(0)));
+
+const photoCache = new Map();
+export async function photoUrl(path) {
+  if (photoCache.has(path)) return photoCache.get(path);
+  const op = S.queue.find(o => o.photo?.path === path);
+  if (op) return `data:image/jpeg;base64,${op.photo.b64}`;
+  const sha = S.paths[path];
+  if (!sha) return null;
+  const b = await S.gh.blob(sha);
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(b.content.replace(/\n/g, '')), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
+  photoCache.set(path, url);
+  return url;
+}
+
+// ---- saving ------------------------------------------------------------
+// rec: the full new record. base: the record as it was when the owner opened
+// it (null for a new file). Returns problems if the record breaks the rules.
+export async function save(path, rec, { base = null, message, photo = null } = {}) {
+  const type = typeForPath(path);
+  const full = { ...rec, updated_by: S.me, updated_at: nowStamp() };
+  const { body, ...fields } = full;
+  const errs = validate(type, fields);
+  if (errs.length) return errs;
+  const inFlight = S.queue.find(o => o.path === path && o.sending);
+  const op = {
+    id: crypto.randomUUID(), path, type, base, next: full,
+    // If an earlier save of this record is being sent right now, take the
+    // version it produces as the starting point, once it has landed.
+    baseSha: base && !inFlight ? S.files[path]?.sha || null : null,
+    lazySha: !!(base && inFlight),
+    message: `${message || 'Update ' + path} (${S.me}, NVR HQ)`,
+    photo, at: nowStamp(), tries: 0,
+  };
+  // If this record is already waiting to send (and not being sent this
+  // moment), fold the new change into it.
+  const waiting = S.queue.find(o => o.path === path && !o.conflict && !o.sending);
+  if (waiting) { waiting.next = full; waiting.message = op.message; }
+  else S.queue.push(op);
+  S.files[path] = { sha: S.files[path]?.sha || null, text: serializeRecord(type, full), pending: true };
+  if (photo) S.paths[photo.path] = null;
+  await persistQueue();
+  changed();
+  flush();
+  return [];
+}
+
+let flushAgain = false;
+export async function flush() {
+  if (!S.gh || !S.queue.length) return;
+  if (S.flushing) { flushAgain = true; return; }
+  S.flushing = true; changed();
+  let stopped = false;
+  try {
+    for (const op of [...S.queue]) {
+      if (op.conflict || !S.queue.includes(op)) continue;
+      op.sending = true;
+      try {
+        await send(op);
+        delete op.error;
+      } catch (e) {
+        if (e instanceof Offline) { S.error = 'offline'; stopped = true; break; }
+        if (e instanceof ApiError && e.status === 401) { await lockOut(e.message); stopped = true; break; }
+        op.tries++; op.error = e.message;
+      } finally { op.sending = false; }
+    }
+  } finally {
+    await persistQueue(); await persistCache();
+    S.flushing = false; changed();
+    // Saves made while this round was sending go out now.
+    if (flushAgain && !stopped) { flushAgain = false; flush(); }
+    else flushAgain = false;
+  }
+}
+
+// GitHub no longer accepts this phone's token (it expired or was deleted, for
+// example because the phone was lost). Drop the phone's copy of the brain at
+// once. Unsent saves stay scrambled on the phone, so an owner who simply let
+// the token expire can paste a new one and lose nothing.
+async function lockOut(message) {
+  S.authError = message;
+  S.files = {}; S.paths = {}; S.syncedAt = null;
+  await persistCache();
+  changed();
+}
+export async function replaceToken(token) {
+  const { GitHub: GH } = await import('./github.js');
+  const gh = new GH(token);
+  const u = await gh.user();
+  await gh.repoInfo();
+  const { updateSecrets } = await import('./vault.js');
+  await updateSecrets(S.key, { token, me: S.me, login: u.login });
+  S.gh = gh; S.login = u.login; S.authError = null; changed();
+  await sync();
+}
+
+// Keeps a record self-consistent after a combine: a task that is not blocked
+// has no blocked reason; one that is not done has no done time.
+function tidy(type, rec) {
+  if (type !== 'task') return rec;
+  const r = { ...rec };
+  if (r.status !== 'blocked') delete r.blocked_reason;
+  if (r.status !== 'done') delete r.done_at;
+  return r;
+}
+
+async function send(op) {
+  if (op.photo && !op.photoSent) {
+    try { await S.gh.put(op.photo.path, { b64: op.photo.b64, message: `Photo for ${op.path} (${S.me}, NVR HQ)` }); }
+    catch (e) { if (!(e instanceof ApiError && e.status === 422)) throw e; } // already there from an earlier try
+    op.photoSent = true; await persistQueue();
+  }
+  if (op.lazySha) { op.baseSha = S.files[op.path]?.sha || null; op.lazySha = false; }
+  const text = serializeRecord(op.type, op.next);
+  try {
+    const r = await S.gh.put(op.path, { text, sha: op.baseSha || undefined, message: op.message });
+    done(op, r.content.sha, text);
+  } catch (e) {
+    if (!(e instanceof ApiError) || ![409, 422].includes(e.status)) throw e;
+    const remote = await S.gh.file(op.path);
+    // The save already landed: GitHub kept it but the reply was lost (for
+    // example the signal dropped). Nothing more to send.
+    if (remote.text === text) return done(op, remote.sha, text);
+    // Someone saved this record since we read it, or (for a new file) a file
+    // of the same name already exists. Never rename; combine or ask.
+    if (!op.base) op.base = {};
+    const theirs = parseRecord(remote.text);
+    const { merged, clashes } = merge(op.base, op.next, theirs);
+    if (clashes.length) {
+      op.conflict = { fields: clashes, theirs, theirsSha: remote.sha };
+      return;
+    }
+    op.next = tidy(op.type, merged); op.base = theirs; op.baseSha = remote.sha;
+    const t2 = serializeRecord(op.type, merged);
+    const r = await S.gh.put(op.path, { text: t2, sha: remote.sha, message: op.message + ' [combined with a change made at the same time]' });
+    done(op, r.content.sha, t2);
+  }
+}
+function done(op, sha, text) {
+  S.files[op.path] = { sha, text };
+  if (op.photo) { S.paths[op.photo.path] = 'sent'; }
+  S.paths[op.path] = sha;
+  S.queue = S.queue.filter(o => o !== op);
+}
+
+export async function resolve(opId, keep) {
+  const op = S.queue.find(o => o.id === opId);
+  if (!op?.conflict) return;
+  const { theirs, theirsSha } = op.conflict;
+  if (keep === 'theirs') {
+    // Their value wins on the clashing fields; my other changes are kept.
+    const { merged, clashes } = merge(op.base, op.next, theirs);
+    for (const c of clashes) { if (theirs[c.field] === undefined) delete merged[c.field]; else merged[c.field] = theirs[c.field]; }
+    const strip = r => { const { updated_by, updated_at, ...x } = r; return JSON.stringify(Object.entries(x).filter(([, v]) => v !== undefined && v !== '').sort()); };
+    if (strip(merged) === strip(theirs)) {
+      S.queue = S.queue.filter(o => o !== op);
+      S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, theirs) };
+    } else {
+      op.next = tidy(op.type, { ...merged, updated_by: S.me, updated_at: nowStamp() });
+      op.base = theirs; op.baseSha = theirsSha; op.conflict = null;
+      S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, op.next), pending: true };
+    }
+  } else {
+    const { merged } = merge(op.base, op.next, theirs); // clashing fields keep mine
+    op.next = tidy(op.type, { ...merged, updated_by: S.me, updated_at: nowStamp() });
+    op.base = theirs; op.baseSha = theirsSha; op.conflict = null;
+    S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, op.next), pending: true };
+  }
+  await persistQueue(); await persistCache(); changed();
+  flush();
+}
+export async function discard(opId) {
+  const op = S.queue.find(o => o.id === opId);
+  S.queue = S.queue.filter(o => o.id !== opId);
+  if (op && !op.base) delete S.files[op.path];
+  await persistQueue(); changed(); sync();
+}
+
+// ---- the model the screens use -----------------------------------------
+let model = null;
+export function data() {
+  if (model) return model;
+  const recs = (re) => Object.entries(S.files).filter(([p]) => re.test(p)).map(([p, f]) => {
+    try { return { path: p, id: p.split('/').slice(-1)[0].replace(/\.md$/, ''), ...parseRecord(f.text), pending: !!f.pending }; }
+    catch { return null; }
+  }).filter(Boolean);
+  const yamlFile = p => { try { return S.files[p] ? parseYaml(S.files[p].text) : null; } catch { return null; } };
+
+  const tasks = recs(/^data\/tasks\/[^/]+\.md$/);
+  const logs = recs(/^data\/crm\/[^/]+\/log\/[^/]+\.md$/);
+  const byContact = {};
+  for (const l of logs) (byContact[l.path.split('/')[2]] ||= []).push(l);
+  const contacts = recs(/^data\/crm\/[^/]+\/contact\.md$/).map(c => {
+    const cid = c.path.split('/')[2];
+    const history = (byContact[cid] || []).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+    const withStage = history.find(l => l.stage);
+    const withNext = history.find(l => l.next_step !== undefined || l.next_date !== undefined);
+    const real = history.filter(l => l.kind !== 'added' && l.kind !== 'note');
+    const next = withNext && withNext.next_step !== 'None' ? withNext : null;
+    return {
+      ...c, id: cid, history,
+      currentStage: withStage ? withStage.stage : c.stage,
+      nextStep: next?.next_step || null, nextDate: next?.next_date || null, nextOwner: next?.next_owner || c.owner,
+      lastContact: real[0]?.date || null,
+    };
+  });
+  model = {
+    tasks, contacts,
+    captures: recs(/^data\/captures\/[^/]+\.md$/),
+    approvals: recs(/^data\/approvals\/[^/]+\.md$/),
+    products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),
+    schedule: yamlFile('data/launch/schedule.yaml') || {},
+    team: yamlFile('data/team.yaml') || {},
+    me: S.me,
+  };
+  return model;
+}
