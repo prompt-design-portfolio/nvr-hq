@@ -205,3 +205,5 @@ button.main { display: block; min-height: 44px; padding: 0; border: 0; backgroun
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .doc th { color: var(--gold); font-weight: 600; }
 .doc tr:last-child td { border-bottom: 0; }
+.chip.static { cursor: default; display: inline-flex; align-items: center; min-height: 34px; font-size: 14px; }
+.card h3 { margin: 14px 0 6px; font-size: 14px; }

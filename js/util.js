@@ -74,10 +74,12 @@ export function toast(msg, action) {
 export function sheet(build, { full = false } = {}) {
   const back = h('div.sheet-backdrop');
   const panel = h('div.sheet' + (full ? '.full' : ''), { role: 'dialog', 'aria-modal': 'true' });
-  const close = () => { back.remove(); panel.remove(); document.removeEventListener('keydown', esc); };
+  // Leaving the screen (the phone's back gesture, a link) closes the panel too.
+  const close = () => { back.remove(); panel.remove(); document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); };
   const esc = e => { if (e.key === 'Escape') close(); };
   back.addEventListener('click', close);
   document.addEventListener('keydown', esc);
+  window.addEventListener('hashchange', close);
   panel.append(...[].concat(build(close)));
   document.body.append(back, panel);
   const first = panel.querySelector('[autofocus]');

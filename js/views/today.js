@@ -7,6 +7,7 @@ import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
+import { openDrop } from './drops.js';
 
 export function todayView(root, ctx) {
   const d = data();
@@ -37,6 +38,8 @@ export function todayView(root, ctx) {
   const captures = d.captures.filter(c => c.status === 'new' && c.by === who);
   const fixed = (sched.fixed_dates || []).filter(f => (f.end || f.date) >= t && f.date <= addDays(t, 45));
   const checks = (sched.checkpoints || []).filter(c => c.date >= t && c.date <= addDays(t, 45));
+  const inWindow = x => x && x >= t && x <= addDays(t, 45);
+  const drops = d.drops.filter(x => x.status !== 'cancelled' && x.status !== 'sold-out' && (inWindow(x.date) || inWindow(x.early_from)));
 
   const conflicts = S.queue.filter(o => o.conflict);
   const waiting = S.queue.filter(o => !o.conflict);
@@ -75,7 +78,8 @@ export function todayView(root, ctx) {
     ...section(`No owner yet · ${grabs.length}`, grabs.map(x => taskRow(x, { takeAs: ctx.me }))),
     ...section('Blocked', blocked.filter(x => !late.includes(x)).map(x => taskRow(x, { showOwner: false }))),
     ...section('Coming up', [...fixed.map(f => h('div.item', h('div.main', h('div.title', f.what), h('div.sub', niceDate(f.date, true) + (f.end ? ` to ${niceDate(f.end)}` : ''))), h('span.badge.gold', 'Fixed'))),
-      ...checks.map(c => h('div.item', h('div.main', h('div.title', c.what), h('div.sub', niceDate(c.date, true))), h('span.badge', 'Checkpoint')))]),
+      ...checks.map(c => h('div.item', h('div.main', h('div.title', c.what), h('div.sub', niceDate(c.date, true))), h('span.badge', 'Checkpoint'))),
+      ...drops.map(x => h('button.item', { type: 'button', onclick: () => openDrop(x) }, h('div.main', h('div.title', x.name), h('div.sub', [x.early_from && inWindow(x.early_from) ? `Early access ${niceDate(x.early_from, true)}` : null, x.date ? `Drop ${niceDate(x.date, true)}` : null].filter(Boolean).join(' · '))), h('span.badge.gold', 'Drop')))]),
     unowned.length ? h('a.card', { href: '#/tasks?filter=Unassigned', style: 'display:block;margin-top:22px;text-decoration:none;color:inherit' },
       h('strong', `${unowned.length} more task${unowned.length > 1 ? 's' : ''} in the next 45 days ${unowned.length > 1 ? 'have' : 'has'} no owner`), h('div.small.muted', 'Tap to see them and take yours.')) : null,
     captures.length ? h('a.card', { href: '#/captures', style: 'display:block;margin-top:10px;text-decoration:none;color:inherit' },
