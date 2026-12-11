@@ -58,6 +58,12 @@ export const WORKSTREAMS = {
   'pouring': 'Pouring and packing', 'customer-service': 'Customer service',
   'hub': 'NVR HQ', 'other': 'Other',
 };
+export const APPROVAL_KINDS = { email: 'Email', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
+export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
+export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
+export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
+export const WAIT_STATUS = { waiting: 'Waiting', told: 'Told about a drop', bought: 'Bought', removed: 'Asked to be removed' };
+export const DROP_STATUS = { planned: 'Planned', announced: 'Announced', early: 'Early access open', live: 'Live', 'sold-out': 'Sold out', cancelled: 'Cancelled' };
 export const TASK_STATUS = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', done: 'Done' };
 
 const stamp = {
@@ -163,20 +169,83 @@ export const TYPES = {
       return e;
     },
   },
+  // An agent's or an owner's draft of something that would leave the company.
+  // Owners approve, edit or reject it here. Approving records a yes; the app
+  // itself never sends anything (see CLAUDE.md, guardrails).
   approval: {
     folder: 'data/approvals',
     fields: {
       title: { type: 'text', required: true, label: 'What' },
-      kind: { type: 'enum', required: true, values: ['email', 'message', 'post', 'store-change', 'spend', 'other'], label: 'Kind' },
+      kind: { type: 'enum', required: true, values: Object.keys(APPROVAL_KINDS), label: 'Kind' },
       to: { type: 'text', required: true, label: 'To or where' },
+      subject: { type: 'text', label: 'Email subject' },
       drafted_by: { type: 'text', required: true, label: 'Drafted by' },
+      drafted_at: { type: 'datetime', label: 'Drafted at' },
       reviewed_by: { type: 'text', label: 'Reviewed by' },
       for: { type: 'enum', values: TASK_OWNERS, label: 'For' },
-      status: { type: 'enum', required: true, values: ['awaiting', 'approved', 'rejected', 'done'], label: 'Status' },
+      status: { type: 'enum', required: true, values: Object.keys(APPROVAL_STATUS), label: 'Status' },
+      edited_by: { type: 'enum', values: OWNERS, label: 'Edited by' },
       decided_by: { type: 'enum', values: OWNERS, label: 'Decided by' },
       decided_at: { type: 'datetime', label: 'Decided at' },
+      decision_note: { type: 'text', label: 'Note with the decision' },
+      done_by: { type: 'text', label: 'Carried out by' },
+      done_at: { type: 'datetime', label: 'Carried out at' },
+      drop: { type: 'text', label: 'Drop' },
+      contact: { type: 'text', label: 'Contact' },
       sources: { type: 'list', label: 'Sources' },
       ...stamp,
+    },
+    check(r) {
+      const e = [];
+      if (['approved', 'rejected', 'done'].includes(r.status) && (!r.decided_by || !r.decided_at)) e.push(`a ${r.status} item needs decided_by and decided_at`);
+      if (r.status === 'awaiting' && (r.decided_by || r.decided_at)) e.push('an item still awaiting cannot have decided_by or decided_at');
+      if (r.status === 'done' && !r.done_at) e.push('a done item needs done_at');
+      return e;
+    },
+  },
+  // One person waiting for NVR baits. Online sign-ups live in Shopify and are
+  // copied here; people met in person are typed in by an owner.
+  waitlist: {
+    folder: 'data/waitlist',
+    fields: {
+      name: { type: 'text', required: true, label: 'Name' },
+      email: { type: 'text', label: 'Email' },
+      phone: { type: 'text', label: 'Phone' },
+      instagram: { type: 'text', label: 'Instagram' },
+      colour: { type: 'text', label: 'Colour wanted' },
+      drop: { type: 'text', label: 'Drop wanted' },
+      source: { type: 'enum', required: true, values: Object.keys(WAIT_SOURCES), label: 'Where we met' },
+      consent: { type: 'enum', required: true, values: Object.keys(CONSENT), label: 'How they agreed to hear from us' },
+      date: { type: 'date', required: true, label: 'Date' },
+      by: { type: 'text', required: true, label: 'Added by' },
+      status: { type: 'enum', required: true, values: Object.keys(WAIT_STATUS), label: 'Status' },
+      ...stamp,
+    },
+    check(r) {
+      return r.email || r.phone || r.instagram ? [] : ['a person needs an email, phone or Instagram so we can reach them'];
+    },
+  },
+  // One limited drop: a colour released on a date, with early access for the
+  // waiting list first.
+  drop: {
+    folder: 'data/drops',
+    fields: {
+      name: { type: 'text', required: true, label: 'Drop' },
+      colour: { type: 'text', label: 'Colour' },
+      size: { type: 'enum', values: ['5 inch', '7 inch', 'Both'], label: 'Size' },
+      quantity: { type: 'number', label: 'Packs' },
+      date: { type: 'date', label: 'Drop date' },
+      early_from: { type: 'date', label: 'Early access from' },
+      early_to: { type: 'date', label: 'Early access until' },
+      status: { type: 'enum', required: true, values: Object.keys(DROP_STATUS), label: 'Status' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      if (r.quantity !== undefined && r.quantity !== null && !(Number.isInteger(r.quantity) && r.quantity > 0)) e.push('packs must be a whole number above 0');
+      if (r.early_from && r.early_to && r.early_to < r.early_from) e.push('early access must end after it starts');
+      if (r.early_from && r.date && r.early_from > r.date) e.push('early access must start on or before the drop date');
+      return e;
     },
   },
 };
@@ -230,6 +299,8 @@ export function typeForPath(path) {
   if (/^data\/captures\/[^/]+\.md$/.test(path)) return 'capture';
   if (/^data\/approvals\/[^/]+\.md$/.test(path)) return 'approval';
   if (/^data\/products\/[^/]+\.md$/.test(path)) return 'product';
+  if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
+  if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';
   return null;
 }
 

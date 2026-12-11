@@ -10,6 +10,7 @@ import { capture, capturesView } from './views/capture.js';
 import { moreView } from './views/more.js';
 import { productsView } from './views/products.js';
 import { guideView } from './views/guide.js';
+import { approvalsView } from './views/approvals.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -40,8 +41,9 @@ function render(opts = {}) {
   else if (screen === 'more') moreView(main, ctx);
   else if (screen === 'products') productsView(main, ctx);
   else if (screen === 'guide') guideView(main, ctx);
+  else if (screen === 'approvals') approvalsView(main, ctx);
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'waitlist', 'drops', 'lab', 'designs'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),

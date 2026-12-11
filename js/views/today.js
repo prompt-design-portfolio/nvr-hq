@@ -6,6 +6,7 @@ import { taskRow, forPerson, newTask } from './tasks.js';
 import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { STAGE_LABELS } from '../schema.js';
+import { awaitingFor, approvalRow } from './approvals.js';
 
 export function todayView(root, ctx) {
   const d = data();
@@ -32,7 +33,7 @@ export function todayView(root, ctx) {
   const crm = d.contacts.filter(c => c.nextDate && c.nextOwner === who);
   const crmLate = crm.filter(c => c.nextDate < t);
   const crmToday = crm.filter(c => c.nextDate === t);
-  const approvals = d.approvals.filter(a => a.status === 'awaiting');
+  const approvals = awaitingFor(who);
   const captures = d.captures.filter(c => c.status === 'new' && c.by === who);
   const fixed = (sched.fixed_dates || []).filter(f => (f.end || f.date) >= t && f.date <= addDays(t, 45));
   const checks = (sched.checkpoints || []).filter(c => c.date >= t && c.date <= addDays(t, 45));
@@ -66,7 +67,7 @@ export function todayView(root, ctx) {
       h('button', { onclick: () => capture(ctx.me) }, icon('note'), 'Capture'),
       h('button', { onclick: () => newTask(ctx.me) }, icon('plus'), 'Task')),
 
-    ...(approvals.length ? section(`Waiting for your yes or no · ${approvals.length}`, approvals.map(a => h('div.item', h('div.main', h('div.title', a.title), h('div.sub', `${a.kind} to ${a.to} · drafted by ${a.drafted_by}`))))) : []),
+    ...(approvals.length ? section(`Waiting for your yes or no · ${approvals.length}`, approvals.map(approvalRow)) : []),
     ...section('Late', [...late.map(x => taskRow(x, { showOwner: false })), ...crmLate.map(c => contactRow(c, ctx, true))]),
     ...section('Today', [...due.map(x => taskRow(x, { showOwner: false })), ...crmToday.map(c => contactRow(c, ctx, true))],
       late.length ? null : 'Nothing due today.'),

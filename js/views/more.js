@@ -1,6 +1,6 @@
 // More: who is signed in, sync, lock, sign out.
 import { h, fill, icon, niceDate } from '../util.js';
-import { state, sync, flush } from '../store.js';
+import { state, sync, flush, data } from '../store.js';
 import { CONFIG } from '../github.js';
 import { wipe } from '../vault.js';
 import { VERSION } from '../version.js';
@@ -11,10 +11,11 @@ export function moreView(root, ctx) {
   fill(root, 
     h('div.topbar', h('h1', 'More')),
     h('div.list',
+      (n => h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Approvals'), h('div.sub', 'Drafts waiting for a yes or no')), n ? h('span.badge.gold', String(n)) : null))(data().approvals.filter(a => a.status === 'awaiting').length),
       h('a.item', { href: '#/guide' }, h('div.main', h('div.title', 'User guide'), h('div.sub', 'How to use every feature'))),
       h('a.item', { href: '#/captures' }, h('div.main', h('div.title', 'Captures'), h('div.sub', 'Notes and photos waiting to be filed'))),
       h('a.item', { href: '#/products' }, h('div.main', h('div.title', 'Price and colours'), h('div.sub', 'Set the price and launch colours for each size'))),
-      h('div.item', h('div.main', h('div.title', 'Coming in Phase 2'), h('div.sub', 'Approvals, waiting list and drops, Pour Recipe Lab, 3D viewers'))),
+      h('div.item', h('div.main', h('div.title', 'Coming in Phase 2'), h('div.sub', 'Waiting list and drops, Pour Recipe Lab, 3D viewers'))),
       h('div.item', h('div.main', h('div.title', 'Coming in Phase 4'), h('div.sub', 'Library, scorecard')))),
     h('h2', 'This phone'),
     h('dl.kv.card',
