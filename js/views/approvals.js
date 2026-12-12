@@ -1,10 +1,15 @@
-// Approvals: every draft that would leave the company (an email, a post, a
-// store change, spending) waits here for an owner's yes or no.
+// Approvals: every draft that would leave the company (an email, a calendar
+// invite, a Drive share, a post, a store change, spending) waits here for an
+// owner's yes or no. Owners can edit it first.
 //
-// Approving only records the decision in the draft's file. This app has no
-// way to send an email, publish a post, change the store or spend money, and
-// none must ever be added here. In Phase 3 an agent acts on approved items:
-// an approved email becomes a draft in the NVR mailbox that an owner still sends by hand.
+// Approval here is the gate (owners' decision, 12 Dec 2026). The app itself
+// only records the decision in the draft's file; it has no way to send,
+// publish, change the store or spend, and none must ever be added here. The
+// scheduled routines then carry out what was approved at their next run: an
+// approved email is sent from the NVR mailbox, and an approved action
+// (a calendar invite, a Drive share) is done with exactly the details shown.
+// The send gate (tools/send-gate.mjs) refuses anything that does not match
+// an approval exactly. Posts, store changes and spending are done by hand.
 import { h, fill, icon, toast, sheet, niceDate, nowStamp } from '../util.js';
 import { data, save } from '../store.js';
 import { APPROVAL_KINDS, APPROVAL_STATUS, validate } from '../schema.js';
@@ -12,6 +17,18 @@ import { APPROVAL_KINDS, APPROVAL_STATUS, validate } from '../schema.js';
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const forMe = (a, me) => !a.for || a.for === me || a.for === 'Both' || a.for === 'Unassigned';
 const when = s => s ? `${niceDate(s)} ${s.slice(11, 16)}` : '';
+export const RUN_TIMES = '7:40 am, 12:40 pm or 6:40 pm';
+// What approving does: an email is sent, an action is done, anything else
+// (a post, a store change, spending) is a yes that an owner then does by hand.
+export const carriedOut = a => a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : null;
+
+// An action's details as plain lines, such as "Attendees: " and the addresses.
+const label = k => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const show = v => Array.isArray(v) ? v.map(x => x && typeof x === 'object' ? (x.email || x.displayName || JSON.stringify(x)) : String(x)).join(', ')
+  : v && typeof v === 'object' ? JSON.stringify(v) : v === true ? 'Yes' : v === false ? 'No'
+  : /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(v) ? new Date(v).toLocaleString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  : String(v);
+const isEmailList = v => Array.isArray(v) && v.every(x => typeof x === 'string' || (x && typeof x === 'object' && typeof x.email === 'string'));
 
 export function awaitingFor(me) {
   return data().approvals.filter(a => a.status === 'awaiting' && forMe(a, me))
@@ -39,7 +56,7 @@ export function approvalsView(root, ctx) {
   const list = show === 'waiting' ? waiting : decided;
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Approvals')),
-    h('p.small.muted', 'Nothing leaves NVR without a yes here. Approving never sends anything by itself.'),
+    h('p.small.muted', `Nothing leaves NVR without a yes here. Approved emails are sent, and approved invites and shares are done, at the next run (${RUN_TIMES}).`),
     h('div.scroll-x', { role: 'group', 'aria-label': 'Which approvals' },
       h('button.chip', { 'aria-pressed': String(show === 'waiting'), onclick: () => ctx.go({ show: 'waiting' }) }, `Waiting ${waiting.length}`),
       h('button.chip', { 'aria-pressed': String(show === 'decided'), onclick: () => ctx.go({ show: 'decided' }) }, `Decided ${decided.length}`)),
@@ -53,6 +70,8 @@ export function openApproval(a) {
     const me = data().me;
     const base = strip(a);
     const box = h('div');
+    // Lists of parts (a heading and its list) are laid out flat; empty parts are left out.
+    const put = (...kids) => box.replaceChildren(...kids.flat(3).filter(k => k != null && k !== false));
     const decide = async (status, extra = {}) => {
       const rec = { ...base, ...extra, status };
       if (status === 'awaiting') { delete rec.decided_by; delete rec.decided_at; delete rec.decision_note; }
@@ -60,10 +79,12 @@ export function openApproval(a) {
       const verb = { approved: 'Approved', rejected: 'Rejected', awaiting: 'Back to waiting' }[status];
       // The decision only counts for the text on screen: if the draft changed
       // since this was opened, nothing is saved and the owner looks again.
-      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind'] });
+      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind', 'action_tool', 'action_args'] });
       if (errs.length) { toast(errs[0]); return false; }
       close();
-      toast(status === 'approved' ? 'Approved. Nothing has been sent.' : status === 'rejected' ? 'Rejected' : 'Back to waiting');
+      const how = carriedOut(rec);
+      toast(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : 'Approved. One of you does it by hand.')
+        : status === 'rejected' ? 'Rejected' : 'Back to waiting');
       return true;
     };
 
@@ -83,14 +104,16 @@ export function openApproval(a) {
       if (a.status === 'done' && a.done_note) add('What was done', a.done_note);
       const actions = a.status === 'awaiting'
         ? h('div.stack',
-            h('button.primary.big.wide', { type: 'button', onclick: approve }, 'Approve'),
+            h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it' }[carriedOut(a)] || 'Approve'),
             h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')))
         : a.status === 'done' ? null
         : h('button.wide', { type: 'button', onclick: () => decide('awaiting') }, 'Undo the decision');
-      box.replaceChildren(
+      put(
         h('h3', a.title),
         h('dl.kv.card', ...kv),
-        h('h2', a.kind === 'email' ? 'The email' : 'The draft'),
+        a.action_tool ? [h('h2', 'What will be done'),
+          h('dl.kv.card', { 'data-action': '' }, ...Object.entries(a.action_args || {}).flatMap(([k, v]) => [h('dt', label(k)), h('dd', show(v))]))] : null,
+        h('h2', a.kind === 'email' ? 'The email' : a.action_tool ? 'Note from the agent' : 'The draft'),
         h('div.card.note', { 'data-draft': '' }, a.body || '(empty)'),
         (a.sources || []).length ? [h('h2', 'Where the facts came from'), h('ul.small.muted', ...a.sources.map(s => h('li', s)))] : null,
         h('div.sheet-actions', actions || h('button.wide', { type: 'button', onclick: close }, 'Close')));
@@ -98,42 +121,71 @@ export function openApproval(a) {
 
     const approve = () => {
       const note = h('input', { placeholder: 'Note (optional)', 'aria-label': 'Note with the approval' });
-      box.replaceChildren(h('h3', 'Approve this?'),
+      put(h('h3', 'Approve this?'),
         h('p', `"${a.title}"`),
-        h('p.small.muted', a.kind === 'email'
-          ? 'This records your yes. Nothing is sent by the app. Once the agents are running, an approved email becomes a draft in the NVR mailbox and one of you presses send.'
-          : 'This records your yes. Nothing is sent, posted, changed or paid by the app.'),
+        h('p.small.muted', { send: `This email is sent from the NVR mailbox to ${a.to}, exactly as shown, at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.`,
+          do: `This is done exactly as shown at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.` }[carriedOut(a)]
+          || 'This records your yes. Nothing is sent, posted, changed or paid by the app or the agents: one of you does it by hand.'),
         note,
         h('div.sheet-actions.row',
           h('button.grow', { type: 'button', onclick: view }, 'Back'),
-          h('button.primary.grow', { type: 'button', onclick: () => decide('approved', note.value.trim() ? { decision_note: note.value.trim() } : {}) }, 'Yes, approve')));
+          h('button.primary.grow', { type: 'button', onclick: () => decide('approved', note.value.trim() ? { decision_note: note.value.trim() } : {}) }, { send: 'Yes, send it', do: 'Yes, do it' }[carriedOut(a)] || 'Yes, approve')));
     };
 
     const reject = () => {
       const note = h('input', { placeholder: 'Why? (optional, helps the agent redraft)', 'aria-label': 'Reason for rejecting' });
-      box.replaceChildren(h('h3', 'Reject this?'), h('p', `"${a.title}"`), note,
+      put(h('h3', 'Reject this?'), h('p', `"${a.title}"`), note,
         h('div.sheet-actions.row',
           h('button.grow', { type: 'button', onclick: view }, 'Back'),
           h('button.primary.grow.danger', { type: 'button', onclick: () => decide('rejected', note.value.trim() ? { decision_note: note.value.trim() } : {}) }, 'Reject')));
     };
 
     const edit = () => {
+      const email = a.kind === 'email' && !a.action_tool;
+      const to = email ? h('input', { type: 'email', value: a.to || '', 'aria-label': 'Send to', autocomplete: 'off' }) : null;
       const subject = a.kind === 'email' ? h('input', { value: a.subject || '', 'aria-label': 'Email subject' }) : null;
       const text = h('textarea', { rows: 12, 'aria-label': 'Draft text' }, a.body || '');
       const err = h('p.field-error', { role: 'alert' });
+      // An action's details: text, numbers and address lists can be changed
+      // here; anything else is shown as it is (the agent redrafts it).
+      const args = a.action_args || {};
+      const inputs = Object.entries(args).map(([k, v]) => {
+        const editable = typeof v === 'string' || typeof v === 'number' || isEmailList(v);
+        return { k, v, el: editable ? h('input', { value: Array.isArray(v) ? show(v) : String(v), 'aria-label': label(k) }) : null };
+      });
+      const readArgs = () => {
+        const out = { ...args };
+        for (const { k, v, el } of inputs) {
+          if (!el) continue;
+          const t = el.value.trim();
+          if (typeof v === 'number') out[k] = Number(t);
+          else if (Array.isArray(v)) {
+            const list = t.split(/[,;\s]+/).filter(Boolean);
+            out[k] = v.length && typeof v[0] === 'object' ? list.map(e => v.find(x => x.email === e) || { email: e }) : list;
+          } else out[k] = t;
+        }
+        return out;
+      };
       const changed = () => {
         const rec = { ...base, body: text.value.trim(), edited_by: me };
+        if (to) rec.to = to.value.trim();
         if (subject) { if (subject.value.trim()) rec.subject = subject.value.trim(); else delete rec.subject; }
+        if (a.action_tool) rec.action_args = readArgs();
         return rec;
       };
-      box.replaceChildren(h('h3', 'Edit the draft'),
+      put(h('h3', 'Edit the draft'),
+        to ? [h('label', 'To'), to, h('p.small.muted', 'Only an address already in the CRM or on the waiting list is sent to.')] : null,
         subject ? [h('label', 'Subject'), subject] : null,
-        h('label', 'Text'), text, err,
+        inputs.length ? [h('h2', 'What will be done'), ...inputs.map(({ k, v, el }) => [h('label', label(k)), el || h('p.small', show(v))])] : null,
+        h('label', a.action_tool ? 'Note' : 'Text'), text, err,
         h('div.sheet-actions.stack',
           h('button.primary.big.wide', { type: 'button', onclick: async () => {
-            const { body, edited_by, subject: subj } = changed();
-            await decide('approved', { body, edited_by, subject: subj });
-          } }, 'Save and approve'),
+            const { body, edited_by, subject: subj, to: t, action_args } = changed();
+            const extra = { body, edited_by, subject: subj };
+            if (to) extra.to = t;
+            if (a.action_tool) extra.action_args = action_args;
+            await decide('approved', extra);
+          } }, { send: 'Save and send', do: 'Save and do it' }[carriedOut(a)] || 'Save and approve'),
           h('div.row',
             h('button.grow', { type: 'button', onclick: view }, 'Back'),
             h('button.grow', { type: 'button', onclick: async () => {

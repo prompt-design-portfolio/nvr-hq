@@ -58,7 +58,7 @@ export const WORKSTREAMS = {
   'pouring': 'Pouring and packing', 'customer-service': 'Customer service',
   'hub': 'NVR HQ', 'other': 'Other',
 };
-export const APPROVAL_KINDS = { email: 'Email', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
+export const APPROVAL_KINDS = { email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
 export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
 export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
@@ -172,7 +172,8 @@ export const TYPES = {
   },
   // An agent's or an owner's draft of something that would leave the company.
   // Owners approve, edit or reject it here. Approving records a yes; the app
-  // itself never sends anything (see CLAUDE.md, guardrails).
+  // itself never sends anything. The routines then carry out approved emails
+  // and actions, exactly as approved (see CLAUDE.md, guardrails).
   approval: {
     folder: 'data/approvals',
     fields: {
@@ -192,6 +193,12 @@ export const TYPES = {
       done_by: { type: 'text', label: 'Carried out by' },
       done_at: { type: 'datetime', label: 'Carried out at' },
       done_note: { type: 'text', label: 'What was done' },
+      // An action the agents carry out once approved (a calendar invite, a
+      // Drive share, a reply in a thread): the tool and its exact details.
+      // The send gate (tools/send-gate.mjs) lets the tool run only with
+      // exactly these details.
+      action_tool: { type: 'text', label: 'Action' },
+      action_args: { type: 'object', label: 'Action details' },
       drop: { type: 'text', label: 'Drop' },
       contact: { type: 'text', label: 'Contact' },
       sources: { type: 'list', required: true, label: 'Sources' },
@@ -202,6 +209,9 @@ export const TYPES = {
       if (['approved', 'rejected', 'done'].includes(r.status) && (!r.decided_by || !r.decided_at)) e.push(`a ${r.status} item needs decided_by and decided_at`);
       if (r.status === 'awaiting' && (r.decided_by || r.decided_at)) e.push('an item still awaiting cannot have decided_by or decided_at');
       if (r.status === 'done' && !r.done_at) e.push('a done item needs done_at');
+      if (r.action_tool && !/^[a-z_-]+$/.test(r.action_tool)) e.push('action_tool must be a plain tool name like create_event');
+      if (r.action_args && !r.action_tool) e.push('action_args needs action_tool');
+      if (r.action_tool && (!r.action_args || typeof r.action_args !== 'object')) e.push('an action needs its details in action_args');
       return e;
     },
   },
@@ -326,6 +336,7 @@ export function validate(typeName, rec) {
       case 'datetime': if (typeof v !== 'string' || !DATETIME.test(v) || !validDate(v.slice(0, 10)) || !validClock(v)) errs.push(`${k} must be a date and time like 2026-12-11T09:30:00-05:00`); break;
       case 'bool': if (typeof v !== 'boolean') errs.push(`${k} must be true or false`); break;
       case 'number': if (typeof v !== 'number') errs.push(`${k} must be a number`); break;
+      case 'object': if (!v || typeof v !== 'object' || Array.isArray(v)) errs.push(`${k} must be a set of named details`); break;
       case 'list': if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) errs.push(`${k} must be a list of text`); break;
       case 'enum': if (!f.values.includes(v)) errs.push(`${k} must be one of: ${f.values.join(', ')}`); break;
     }
