@@ -88,21 +88,45 @@ export function approvalRow(a) {
       : h('span.badge', APPROVAL_STATUS[a.status]));
 }
 
+// Categories for finding your way through a long queue (Corey, 12 Dec 2026).
+// Each approval belongs to exactly one.
+export const CATEGORIES = [
+  ['guides', 'Guides', a => a.kind === 'contact' && a.new_contact?.type === 'guide'],
+  ['shops', 'Tackle shops', a => a.kind === 'contact' && a.new_contact?.type === 'tackle-shop'],
+  ['contacts', 'Other contacts', a => a.kind === 'contact' && !['guide', 'tackle-shop'].includes(a.new_contact?.type)],
+  ['posts', 'Posts and content', a => a.kind === 'post' || a.kind === 'content'],
+  ['emails', 'Emails and messages', a => a.kind === 'email' || a.kind === 'message'],
+  ['invites', 'Invites and shares', a => a.kind === 'calendar' || a.kind === 'drive'],
+  ['money', 'Money and store', a => a.kind === 'spend' || a.kind === 'store-change'],
+  ['other', 'Other', a => !['contact', 'post', 'content', 'email', 'message', 'calendar', 'drive', 'spend', 'store-change'].includes(a.kind)],
+];
+export const categoryOf = a => CATEGORIES.find(([, , test]) => test(a))[0];
+
 export function approvalsView(root, ctx) {
   const all = data().approvals;
   const show = ctx.show || 'waiting';
   const waiting = all.filter(a => a.status === 'awaiting').sort((a, b) => (a.drafted_at || a.updated_at).localeCompare(b.drafted_at || b.updated_at));
   const decided = all.filter(a => a.status !== 'awaiting').sort((a, b) => (b.decided_at || b.updated_at).localeCompare(a.decided_at || a.updated_at));
-  const list = show === 'waiting' ? waiting : decided;
+  const inTab = show === 'waiting' ? waiting : decided;
+  const counts = Object.fromEntries(CATEGORIES.map(([k]) => [k, inTab.filter(a => categoryOf(a) === k).length]));
+  const cat = ctx.cat && counts[ctx.cat] ? ctx.cat : 'all';
+  const list = cat === 'all' ? inTab : inTab.filter(a => categoryOf(a) === cat);
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Approvals')),
     h('p.small.muted', `Nothing leaves NVR without a yes here. Approved emails are sent, and approved invites and shares are done, at the next run (${RUN_TIMES}). Approved posts go to Muse to post.`),
     h('div.scroll-x', { role: 'group', 'aria-label': 'Which approvals' },
       h('button.chip', { 'aria-pressed': String(show === 'waiting'), onclick: () => ctx.go({ show: 'waiting' }) }, `Waiting ${waiting.length}`),
       h('button.chip', { 'aria-pressed': String(show === 'decided'), onclick: () => ctx.go({ show: 'decided' }) }, `Decided ${decided.length}`)),
+    inTab.length ? h('div.scroll-x', { role: 'group', 'aria-label': 'Category', 'data-categories': '', style: 'margin-top:8px' },
+      h('button.chip', { 'aria-pressed': String(cat === 'all'), 'data-cat': 'all', onclick: () => ctx.go({ cat: 'all' }) }, `All ${inTab.length}`),
+      ...CATEGORIES.filter(([k]) => counts[k]).map(([k, label]) =>
+        h('button.chip', { 'aria-pressed': String(cat === k), 'data-cat': k, onclick: () => ctx.go({ cat: k }) }, `${label} ${counts[k]}`))) : null,
     h('div', { style: 'height:14px' }),
-    list.length ? h('div.list', ...capped('approvals', list.map(approvalRow)))
+    list.length ? h('div.list', ...capped(`approvals:${show}:${cat}`, list.map(approvalRow)))
       : h('p.empty', show === 'waiting' ? 'Nothing is waiting for a decision.' : 'No decisions yet.'));
+  // Keep the chosen category in sight in its sideways-scrolling row.
+  const on = root.querySelector('[data-categories] [aria-pressed="true"]');
+  if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - 16);
 }
 
 export function openApproval(a) {

@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Approvals by category', 'Buttons under Waiting and Decided narrow the list: guides, tackle shops, posts, emails and more, each with its count.'],
   ['Prospecting', 'In More, Sales: set how many guides and tackle shops to look for, and where. Then ask Claude to "run prospecting"; every find comes to Approvals with its sources, and nobody is contacted.'],
   ['Brief me', 'On every contact: who they are, every visit and what was said, the samples they hold, and three talking points from the logs. Read it in the car before you walk in.'],
   ['Samples out', 'Everyone holding NVR baits, oldest first, with how long they have had them and their feedback or "No feedback yet". In the CRM and in More, Sales.'],
