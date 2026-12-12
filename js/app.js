@@ -25,6 +25,7 @@ import { museView } from './views/muse.js';
 import { newsView, startTour } from './tour.js';
 import { prospectingView } from './views/prospecting.js';
 import { statusView } from './views/status.js';
+import { marketingView } from './views/marketing.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -74,10 +75,11 @@ function render(opts = {}) {
   else if (screen === 'news') newsView(main, ctx);
   else if (screen === 'prospecting') prospectingView(main, ctx);
   else if (screen === 'status') statusView(main, ctx);
+  else if (screen === 'marketing') marketingView(main, ctx);
   else if (screen === 'tour') { history.replaceState(null, '', '#/today'); todayView(main, ctx); setTimeout(startTour, 0); }
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),

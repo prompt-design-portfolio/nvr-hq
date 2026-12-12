@@ -9,11 +9,11 @@ import { MUSE_SWITCHES } from '../schema.js';
 const PATH = 'data/settings/muse.md';
 const when = s => s ? `${niceDate(s, true)} ${s.slice(11, 16)}` : '';
 
-export function museView(root, ctx) {
+// The three switches, as cards. Also shown in Marketing, Muse.
+export function museSwitches(ctx) {
   const me = data().me;
   const rec = data().muse;
   const base = rec ? (({ path: _p, id: _i, pending: _x, body: _b, ...f }) => f)(rec) : null;
-  const drafts = data().approvals.filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting').length;
   const flip = async k => {
     const cur = Object.fromEntries(Object.keys(MUSE_SWITCHES).flatMap(s => [[s, rec?.[s] === 'on' ? 'on' : 'off'], [`${s}_by`, rec?.[`${s}_by`]], [`${s}_at`, rec?.[`${s}_at`]]]));
     const on = cur[k] === 'on';
@@ -24,13 +24,7 @@ export function museView(root, ctx) {
     toast(on ? 'Turned off' : 'Turned on');
     ctx.redraw();
   };
-  fill(root,
-    h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Muse')),
-    h('p.small.muted', 'Meta Muse drafts posts, emails, texts, invites and content ideas, files your voice captures, and posts to Instagram only what one of you approves in Approvals. Its rules: docs/muse.md (Library).'),
-    h('div.list',
-      h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in Approvals')), drafts ? h('span.badge.gold', String(drafts)) : h('span.badge', '0'))),
-    h('h2', 'Switches'),
-    h('p.small.muted', 'Off means Muse does not do it. Only a switch turned on here counts.'),
+  return [h('p.small.muted', 'Off means Muse does not do it. Only a switch turned on here counts.'),
     ...Object.entries(MUSE_SWITCHES).map(([k, label]) => {
       const on = rec?.[k] === 'on';
       const by = rec?.[`${k}_by`];
@@ -39,5 +33,16 @@ export function museView(root, ctx) {
           h('div.grow', h('div', h('strong', label)),
             h('div.small.muted', `${on ? 'On' : 'Off'}${by ? `, changed by ${by} ${when(rec[`${k}_at`])}` : ', never changed'}`)),
           h('button', { role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick: () => flip(k) }, on ? 'Turn off' : 'Turn on')));
-    }));
+    })];
+}
+
+export function museView(root, ctx) {
+  const drafts = data().approvals.filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting').length;
+  fill(root,
+    h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Muse')),
+    h('p.small.muted', 'Meta Muse drafts posts, emails, texts, invites and content ideas, files your voice captures, and posts to Instagram only what one of you approves in Approvals. Its rules: docs/muse.md (Library).'),
+    h('div.list',
+      h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in Approvals')), drafts ? h('span.badge.gold', String(drafts)) : h('span.badge', '0'))),
+    h('h2', 'Switches'),
+    ...museSwitches(ctx));
 }

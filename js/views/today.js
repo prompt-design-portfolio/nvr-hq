@@ -7,6 +7,7 @@ import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { newsCard } from '../tour.js';
 import { statusLine } from './status.js';
+import { marketingSummary } from '../marketing-core.js';
 import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
 import { latestSunday, briefingRow } from './briefings.js';
@@ -98,6 +99,10 @@ export function todayView(root, ctx) {
     ...section('Coming up', [...fixed.map(f => h('div.item', h('div.main', h('div.title', f.what), h('div.sub', niceDate(f.date, true) + (f.end ? ` to ${niceDate(f.end)}` : ''))), h('span.badge.gold', 'Fixed'))),
       ...checks.map(c => h('div.item', h('div.main', h('div.title', c.what), h('div.sub', niceDate(c.date, true))), h('span.badge', 'Checkpoint'))),
       ...drops.map(x => h('button.item', { type: 'button', onclick: () => openDrop(x) }, h('div.main', h('div.title', x.name), h('div.sub', [x.early_from && inWindow(x.early_from) ? `Early access ${niceDate(x.early_from, true)}` : null, x.date ? `Drop ${niceDate(x.date, true)}` : null].filter(Boolean).join(' · '))), h('span.badge.gold', 'Drop')))]),
+    ((m => h('a.card', { href: '#/marketing', 'data-marketing-card': '', style: 'display:block;margin-top:22px;text-decoration:none;color:inherit' },
+      h('strong', 'Marketing'),
+      h('div.small', m.next ? `Next: ${m.next.title}, ${niceDate(m.next.date, true)} (${m.next.kind === 'idea' ? 'idea' : { awaiting: 'waiting for approval', approved: 'approved' }[m.next.status] || m.next.status})` : 'Nothing planned with a date yet.'),
+      h('div.small.muted', [`${m.ideas} idea${m.ideas === 1 ? '' : 's'}`, `${m.waiting} post draft${m.waiting === 1 ? '' : 's'} waiting`, m.lastPosted ? `last post ${niceDate(m.lastPosted.result.posted_at, true)}` : 'nothing posted yet'].join(' · '))))(marketingSummary(d, t))),
     unowned.length ? h('a.card', { href: '#/tasks?filter=Unassigned', style: 'display:block;margin-top:22px;text-decoration:none;color:inherit' },
       h('strong', `${unowned.length} more task${unowned.length > 1 ? 's' : ''} in the next 45 days ${unowned.length > 1 ? 'have' : 'has'} no owner`), h('div.small.muted', 'Tap to see them and take yours.')) : null,
     captures.length ? h('a.card', { href: '#/captures', style: 'display:block;margin-top:10px;text-decoration:none;color:inherit' },

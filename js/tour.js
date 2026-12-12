@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Marketing', 'In More, Marketing (and a card on Today): a week and month calendar of posts, ideas and drops; every post with Muse\'s figures and top posts; ideas you can turn into post drafts; footage marked used or unused; and Muse\'s switches.'],
   ['System status', 'A line at the top of Today says whether the routines, digest, send gate and Muse are working. Tap it for a card on each, in green, amber, red or grey, with what to do. Also in More, Owners\' office.'],
   ['Approvals by category', 'Buttons under Waiting and Decided narrow the list: guides, tackle shops, posts, emails and more, each with its count.'],
   ['Prospecting', 'In More, Sales: set how many guides and tackle shops to look for, and where. Then ask Claude to "run prospecting"; every find comes to Approvals with its sources, and nobody is contacted.'],

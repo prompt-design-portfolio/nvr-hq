@@ -13,7 +13,7 @@
 // (data/social/ready-to-post.md) at the next run and Meta Muse posts it
 // (owners, 12 Dec 2026). Store changes and spending are done by hand.
 import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp, capped } from '../util.js';
-import { data, save, photoUrl } from '../store.js';
+import { data, save, state, onChange, photoUrl } from '../store.js';
 import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, PLATFORMS, validate } from '../schema.js';
 import { uniqueContactId } from './crm.js';
 
@@ -134,6 +134,7 @@ export function openApproval(a) {
     const me = data().me;
     const base = strip(a);
     const box = h('div');
+    const panelOpen = () => box.isConnected;
     // Lists of parts (a heading and its list) are laid out flat; empty parts are left out.
     const put = (...kids) => box.replaceChildren(...kids.flat(3).filter(k => k != null && k !== false));
     const decide = async (status, extra = {}) => {
@@ -197,7 +198,19 @@ export function openApproval(a) {
       if (postOverdue(a)) kv.push(h('dt', 'Not posted'), h('dd.late', { 'data-overdue': '' }, `Its time (${when(a.post_at)}) has passed and Muse has not recorded posting it. Ask Muse, or undo the decision.`));
       if (res && String(res.caption || '').trim() !== String(a.body || '').trim()) kv.push(h('dt', 'Caption'), h('dd.late', 'What Muse recorded posting differs from what was approved. The daily check lists it.'));
       if (a.status === 'done' && a.done_note) add('What was done', a.done_note);
-      const actions = a.status === 'awaiting'
+      const unsent = a.status === 'awaiting' && a.pending && !state().files?.[a.path]?.sha;
+      if (unsent) {
+        // Reopen with the buttons as soon as it has reached GitHub.
+        const stop = onChange(() => {
+          if (!panelOpen()) return stop();
+          if (!state().files?.[a.path]?.sha) return;
+          stop(); const fresh = (data().approvals || []).find(x => x.path === a.path);
+          close(); if (fresh) openApproval(fresh);
+        });
+      }
+      const actions = unsent
+        ? h('p.small.muted', { 'data-wait-sync': '' }, 'This draft has not reached GitHub yet. Approve it once it has sent (the next time you have signal), so the routines can see it was waiting first.')
+        : a.status === 'awaiting'
         ? h('div.stack',
             h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it', add: 'Approve and add to the CRM', post: 'Approve and post' }[carriedOut(a)] || 'Approve'),
             h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')))

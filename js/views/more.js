@@ -18,6 +18,7 @@ const DEPARTMENTS = [
     ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],
     ['#/prospecting', 'Prospecting', 'What Claude looks for when finding new guides and shops']]],
   ['Marketing', [
+    ['#/marketing', 'Marketing', 'Calendar, posts and their figures, ideas, footage'],
     ['#/muse', 'Muse', "Muse's switches and drafts waiting"],
     ['#/drops', 'Drops', 'Limited releases, early access and announcements']]],
   ['Finance', [

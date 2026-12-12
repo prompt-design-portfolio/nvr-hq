@@ -62,6 +62,7 @@ export const APPROVAL_KINDS = { contact: 'New contact', email: 'Email', calendar
 // Meta Muse, NVR's social media agent and secretary (owners, 12 Dec 2026).
 export const PLATFORMS = { instagram: 'Instagram', facebook: 'Facebook' };
 export const MUSE_SWITCHES = { reply_comments: 'Muse may reply to comments', reply_dms: 'Muse may reply to DMs', housekeeping: 'Muse may do account housekeeping (follow, like, hide spam comments)' };
+export const IDEA_STATUS = { idea: 'Idea', drafted: 'Turned into a draft', dropped: 'Dropped' };
 export const MUSE_ACTIVITY = { 'reply-comment': 'Replied to a comment', 'reply-dm': 'Replied to a DM', housekeeping: 'Account housekeeping' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
 export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
@@ -467,6 +468,36 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // A content idea (Marketing, 12 Dec 2026): from either owner or Muse, with a
+  // note (the body) and maybe a photo. Turned into a post draft in the hub.
+  'social-idea': {
+    folder: 'data/social/ideas',
+    fields: {
+      title: { type: 'text', required: true, label: 'Idea' },
+      by: { type: 'enum', required: true, values: [...OWNERS, 'Muse'], label: 'By' },
+      date: { type: 'date', label: 'For the day' },
+      platform: { type: 'enum', values: Object.keys(PLATFORMS), label: 'Platform' },
+      photo: { type: 'text', label: 'Photo' },
+      status: { type: 'enum', required: true, values: Object.keys(IDEA_STATUS), label: 'Status' },
+      draft: { type: 'text', label: 'Post draft' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      if (r.status === 'drafted' && !r.draft) e.push('a drafted idea needs draft (the post draft it became)');
+      if (r.photo && !/^data\/(social\/media|captures\/photos)\//.test(r.photo) && !/^imports\//.test(r.photo)) e.push('photo must be a file in data/social/media, data/captures/photos or imports');
+      return e;
+    },
+  },
+  // An owner's mark on a photo or video: used in a post or not (Marketing).
+  'social-footage': {
+    folder: 'data/social/footage',
+    fields: {
+      file: { type: 'text', required: true, label: 'File' },
+      used: { type: 'bool', required: true, label: 'Used' },
+      ...stamp,
+    },
+  },
   // A meeting brief or note Muse wrote for the owners; the text is the body.
   'social-note': {
     folder: 'data/social/notes',
@@ -737,6 +768,8 @@ export function typeForPath(path) {
   if (/^data\/system\/runs\/\d{4}-\d{2}-\d{2}-\d{4}-[a-z-]+-(start|end)\.md$/.test(path)) return 'run';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';
+  if (/^data\/social\/ideas\/[^/]+\.md$/.test(path)) return 'social-idea';
+  if (/^data\/social\/footage\/[^/]+\.md$/.test(path)) return 'social-footage';
   if (/^data\/social\/weekly\/\d{4}-\d{2}-\d{2}-(instagram|facebook)\.md$/.test(path)) return 'social-week';
   if (/^data\/social\/activity\/[^/]+\.md$/.test(path)) return 'social-activity';
   if (/^data\/social\/notes\/[^/]+\.md$/.test(path)) return 'social-note';
