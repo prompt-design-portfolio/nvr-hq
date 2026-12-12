@@ -277,6 +277,9 @@ label.check input { width: 22px; height: 22px; }
 .news-card h3 { color: var(--gold); }
 ul.news { margin: 10px 0 0; padding-left: 18px; }
 ul.news li { margin: 6px 0; font-size: 15px; }
+details.news-more { margin-top: 10px; }
+details.news-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--gold); font-weight: 600; }
+details.news-more[open] > summary { margin-bottom: 4px; }
 .tour { position: fixed; inset: 0; z-index: 1000; }
 .tour.dim { background: rgba(0, 0, 0, 0.72); }
 .tour-ring { position: fixed; border: 2px solid var(--gold); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.72); pointer-events: none; transition: all 0.25s ease; }

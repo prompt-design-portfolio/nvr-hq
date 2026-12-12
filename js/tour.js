@@ -42,13 +42,20 @@ function startHere() {
 }
 
 function newsBody(me, ctx, { card }) {
+  const list = h('ul.news', ...NEWS.map(([t, s]) => h('li', h('strong', t + ': '), s)));
+  const start = h('div.list', ...startHere().map(([href, t, s]) => h('a.item', { href, onclick: card ? markSeen : null }, h('div.main', h('div.title', t), h('div.sub', s)))));
+  const buttons = h('div.row', { style: 'margin-top:12px' },
+    h('button.primary.grow', { type: 'button', 'data-tour-start': '', onclick: () => { markSeen(); startTour(); } }, tourUnseen() ? (card ? 'New tour' : 'Take the new tour') : 'Take the tour'),
+    card ? h('button.grow', { type: 'button', 'data-news-done': '', onclick: () => { markSeen(); ctx.redraw(); } }, 'Got it') : null);
+  if (!card) return [list, h('h3', 'Start here'), start, buttons];
+  // On Today the card stays short: the newest change in one line, the
+  // buttons, and the rest folded away until tapped.
   return [
-    h('ul.news', ...NEWS.map(([t, s]) => h('li', h('strong', t + ': '), s))),
-    h('h3', 'Start here'),
-    h('div.list', ...startHere().map(([href, t, s]) => h('a.item', { href, onclick: card ? markSeen : null }, h('div.main', h('div.title', t), h('div.sub', s))))),
-    h('div.row', { style: 'margin-top:12px' },
-      h('button.primary.grow', { type: 'button', 'data-tour-start': '', onclick: () => { markSeen(); startTour(); } }, tourUnseen() ? 'Take the new tour' : 'Take the tour'),
-      card ? h('button.grow', { type: 'button', 'data-news-done': '', onclick: () => { markSeen(); ctx.redraw(); } }, 'Got it') : null),
+    h('p.small', { style: 'margin:6px 0 0' }, h('strong', NEWS[0][0] + ': '), NEWS[0][1].split(/(?<=\.)\s/)[0]),
+    buttons,
+    h('details.news-more', { 'data-news-more': '' },
+      h('summary', `See all ${NEWS.length} changes and where to start`),
+      list, h('h3', 'Start here'), start),
   ];
 }
 
