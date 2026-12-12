@@ -80,6 +80,7 @@ export function openApproval(a) {
       add('Status', APPROVAL_STATUS[a.status] + (a.decided_by ? ` by ${a.decided_by}, ${when(a.decided_at)}` : ''));
       add('Note', a.decision_note);
       if (a.status === 'done') add('Carried out', `${a.done_by || ''} ${when(a.done_at)}`.trim());
+      if (a.status === 'done' && a.done_note) add('What was done', a.done_note);
       const actions = a.status === 'awaiting'
         ? h('div.stack',
             h('button.primary.big.wide', { type: 'button', onclick: approve }, 'Approve'),

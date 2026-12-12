@@ -191,6 +191,7 @@ export const TYPES = {
       decision_note: { type: 'text', label: 'Note with the decision' },
       done_by: { type: 'text', label: 'Carried out by' },
       done_at: { type: 'datetime', label: 'Carried out at' },
+      done_note: { type: 'text', label: 'What was done' },
       drop: { type: 'text', label: 'Drop' },
       contact: { type: 'text', label: 'Contact' },
       sources: { type: 'list', label: 'Sources' },
