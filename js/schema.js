@@ -335,6 +335,35 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // The prospecting skill's settings (Corey, 12 Dec 2026): what a supervised
+  // web research run looks for. One file, data/settings/prospecting.md, edited
+  // by the owners in the hub (More, Sales, Prospecting); the skill
+  // (.claude/skills/prospecting) reads it and never changes it.
+  prospecting: {
+    folder: 'data/settings',
+    fields: {
+      guides: { type: 'count', required: true, label: 'Guides and charter captains to find' },
+      shops: { type: 'count', required: true, label: 'Tackle shops to find' },
+      state: { type: 'text', required: true, label: 'State' },
+      state_abbr: { type: 'text', required: true, label: 'State abbreviation' },
+      waters: { type: 'text', label: 'Waters' },
+      regions: { type: 'list', label: 'Areas (one search each, run side by side)' },
+      species: { type: 'text', label: 'Fish the guides should target' },
+      guide_style: { type: 'text', label: 'What kind of guide' },
+      exclude: { type: 'text', label: 'Leave out' },
+      extra: { type: 'count', label: 'Ask for this % more, as some get dropped' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      for (const k of ['guides', 'shops']) if (Number.isInteger(r[k]) && r[k] > 40) e.push(`${k} must be 40 or fewer`);
+      if (r.guides === 0 && r.shops === 0) e.push('ask for at least one guide or shop');
+      if (Array.isArray(r.regions) && r.regions.length > 4) e.push('at most 4 areas');
+      if (r.state_abbr && !/^[A-Z]{2}$/.test(r.state_abbr)) e.push('state abbreviation must be two capital letters, like MD');
+      if (Number.isInteger(r.extra) && r.extra > 100) e.push('extra must be 100 or less');
+      return e;
+    },
+  },
   // Muse's three switches, one file (data/settings/muse.md). Off unless an
   // owner turns one on in the hub; each says who changed it and when.
   'muse-switches': {
@@ -668,6 +697,7 @@ export function typeForPath(path) {
   if (/^data\/approvals\/[^/]+\.md$/.test(path)) return 'approval';
   if (/^data\/social\/drafts\/[^/]+\.md$/.test(path)) return 'approval';
   if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
+  if (/^data\/settings\/prospecting\.md$/.test(path)) return 'prospecting';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';
   if (/^data\/social\/weekly\/\d{4}-\d{2}-\d{2}-(instagram|facebook)\.md$/.test(path)) return 'social-week';

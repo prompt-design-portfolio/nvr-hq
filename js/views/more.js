@@ -14,7 +14,8 @@ const DEPARTMENTS = [
     ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"]]],
   ['Sales', [
     ['#/samples', 'Samples out', 'Who holds samples, how long, and their feedback'],
-    ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups']]],
+    ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],
+    ['#/prospecting', 'Prospecting', 'What Claude looks for when finding new guides and shops']]],
   ['Marketing', [
     ['#/muse', 'Muse', "Muse's switches and drafts waiting"],
     ['#/drops', 'Drops', 'Limited releases, early access and announcements']]],
