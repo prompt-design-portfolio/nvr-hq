@@ -2,7 +2,7 @@
 // invite, a Drive share, a post, a store change, spending) waits here for an
 // owner's yes or no. Owners can edit it first.
 //
-// Approval here is the gate (owners' decision, 12 Dec 2026). The app itself
+// Approval here is the gate (owners' decision, 11 Dec 2026). The app itself
 // only records the decision in the draft's file; it has no way to send,
 // publish, change the store or spend, and none must ever be added here. The
 // scheduled routines then carry out what was approved at their next run: an
@@ -10,9 +10,10 @@
 // (a calendar invite, a Drive share) is done with exactly the details shown.
 // The send gate (tools/send-gate.mjs) refuses anything that does not match
 // an approval exactly. Posts, store changes and spending are done by hand.
-import { h, fill, icon, toast, sheet, niceDate, nowStamp } from '../util.js';
+import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp } from '../util.js';
 import { data, save } from '../store.js';
-import { APPROVAL_KINDS, APPROVAL_STATUS, validate } from '../schema.js';
+import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, validate } from '../schema.js';
+import { uniqueContactId } from './crm.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const forMe = (a, me) => !a.for || a.for === me || a.for === 'Both' || a.for === 'Unassigned';
@@ -20,7 +21,9 @@ const when = s => s ? `${niceDate(s)} ${s.slice(11, 16)}` : '';
 export const RUN_TIMES = '7:40 am, 12:40 pm or 6:40 pm';
 // What approving does: an email is sent, an action is done, anything else
 // (a post, a store change, spending) is a yes that an owner then does by hand.
-export const carriedOut = a => a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : null;
+// A new contact is added to the CRM by the app the moment it is approved.
+export const carriedOut = a => a.kind === 'contact' ? 'add' : a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : null;
+const CONTACT_FIELDS = [['name', 'Name'], ['person', 'Person to ask for'], ['town', 'Town'], ['phone', 'Phone'], ['email', 'Email'], ['instagram', 'Instagram'], ['website', 'Website']];
 
 // An action's details as plain lines, such as "Attendees: " and the addresses.
 const label = k => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
@@ -29,6 +32,10 @@ const show = v => Array.isArray(v) ? v.map(x => x && typeof x === 'object' ? (x.
   : /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(v) ? new Date(v).toLocaleString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
   : String(v);
 const isEmailList = v => Array.isArray(v) && v.every(x => typeof x === 'string' || (x && typeof x === 'object' && typeof x.email === 'string'));
+
+// Web addresses in a source line become links (opened outside the app).
+const linked = s => String(s).split(/(https?:\/\/[^\s"')]+)/).map((part, i) => i % 2
+  ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part);
 
 export function awaitingFor(me) {
   return data().approvals.filter(a => a.status === 'awaiting' && forMe(a, me))
@@ -76,6 +83,7 @@ export function openApproval(a) {
       const rec = { ...base, ...extra, status };
       if (status === 'awaiting') { delete rec.decided_by; delete rec.decided_at; delete rec.decision_note; }
       else { rec.decided_by = me; rec.decided_at = nowStamp(); }
+      if (status === 'approved' && carriedOut(rec) === 'add') return addContact(rec);
       const verb = { approved: 'Approved', rejected: 'Rejected', awaiting: 'Back to waiting' }[status];
       // The decision only counts for the text on screen: if the draft changed
       // since this was opened, nothing is saved and the owner looks again.
@@ -85,6 +93,31 @@ export function openApproval(a) {
       const how = carriedOut(rec);
       toast(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : 'Approved. One of you does it by hand.')
         : status === 'rejected' ? 'Rejected' : 'Back to waiting');
+      return true;
+    };
+
+    // Approving a new contact: the contact and its first log entry are written,
+    // then the draft is marked carried out. The owner who approves picks
+    // whose contact it is.
+    const addContact = async (rec) => {
+      const c = rec.new_contact || {};
+      const owner = rec._owner; delete rec._owner;
+      const id = uniqueContactId(c.name);
+      const contact = { name: c.name, type: c.type, owner, stage: STAGES[c.type][0], tags: ['found by research'],
+        source: `Public web pages found by an agent; approved by ${me}. Links in the first log entry.` };
+      for (const [k] of CONTACT_FIELDS) if (k !== 'name' && c[k]) contact[k] = String(c[k]);
+      const log = { date: today(), by: me, kind: 'added', body: [c.fit, '', 'Where the details came from:', ...(rec.sources || []).map(s => `- ${s}`)].filter(x => x != null).join('\n').trim() };
+      const st = { updated_by: me, updated_at: nowStamp() };
+      const bad = [...validate('contact', { ...contact, ...st }), ...validate('log', { ...log, ...st })];
+      if (bad.length) { toast(bad[0]); return false; }
+      // The draft is marked first: if the other owner already decided it,
+      // this stops here and the contact is not added twice.
+      const done = { ...rec, status: 'done', decided_by: me, decided_at: nowStamp(), done_by: me, done_at: nowStamp(), done_note: `Added to the CRM as data/crm/${id}`, contact: id };
+      let errs = await save(a.path, done, { base, message: `Approved and added: ${a.title}`, mustMatch: ['body', 'kind', 'new_contact'] });
+      if (!errs.length) errs = await save(`data/crm/${id}/contact.md`, contact, { message: `New contact from research: ${c.name}` });
+      if (!errs.length) errs = await save(`data/crm/${id}/log/${fileStamp()}-${me.toLowerCase()}.md`, log, { message: `Added ${c.name}` });
+      if (errs.length) { toast(errs[0]); return false; }
+      close(); toast(`Added to the CRM as ${owner}'s contact`);
       return true;
     };
 
@@ -104,22 +137,28 @@ export function openApproval(a) {
       if (a.status === 'done' && a.done_note) add('What was done', a.done_note);
       const actions = a.status === 'awaiting'
         ? h('div.stack',
-            h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it' }[carriedOut(a)] || 'Approve'),
+            h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it', add: 'Approve and add to the CRM' }[carriedOut(a)] || 'Approve'),
             h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')))
         : a.status === 'done' ? null
         : h('button.wide', { type: 'button', onclick: () => decide('awaiting') }, 'Undo the decision');
+      const nc = a.kind === 'contact' ? (a.new_contact || {}) : null;
       put(
         h('h3', a.title),
         h('dl.kv.card', ...kv),
+        nc ? [h('h2', 'The contact'), h('dl.kv.card', { 'data-new-contact': '' },
+          h('dt', 'Type'), h('dd', CONTACT_TYPES[nc.type] || nc.type || ''),
+          ...CONTACT_FIELDS.flatMap(([k, l]) => nc[k] ? [h('dt', l), h('dd', String(nc[k]))] : []),
+          nc.fit ? [h('dt', 'Why a fit'), h('dd', nc.fit)] : null)] : null,
         a.action_tool ? [h('h2', 'What will be done'),
           h('dl.kv.card', { 'data-action': '' }, ...Object.entries(a.action_args || {}).flatMap(([k, v]) => [h('dt', label(k)), h('dd', show(v))]))] : null,
-        h('h2', a.kind === 'email' ? 'The email' : a.action_tool ? 'Note from the agent' : 'The draft'),
+        h('h2', a.kind === 'email' ? 'The email' : a.action_tool || nc ? 'Note from the agent' : 'The draft'),
         h('div.card.note', { 'data-draft': '' }, a.body || '(empty)'),
-        (a.sources || []).length ? [h('h2', 'Where the facts came from'), h('ul.small.muted', ...a.sources.map(s => h('li', s)))] : null,
+        (a.sources || []).length ? [h('h2', 'Where the facts came from'), h('ul.small.muted', { 'data-sources': '' }, ...a.sources.map(s => h('li', ...linked(s))))] : null,
         h('div.sheet-actions', actions || h('button.wide', { type: 'button', onclick: close }, 'Close')));
     };
 
     const approve = () => {
+      if (carriedOut(a) === 'add') return approveContact(base);
       const note = h('input', { placeholder: 'Note (optional)', 'aria-label': 'Note with the approval' });
       put(h('h3', 'Approve this?'),
         h('p', `"${a.title}"`),
@@ -132,6 +171,21 @@ export function openApproval(a) {
           h('button.primary.grow', { type: 'button', onclick: () => decide('approved', note.value.trim() ? { decision_note: note.value.trim() } : {}) }, { send: 'Yes, send it', do: 'Yes, do it' }[carriedOut(a)] || 'Yes, approve')));
     };
 
+    // A new contact: pick whose contact it is, then it is added at once.
+    const approveContact = (rec) => {
+      const owner = chipGroup({ Corey: 'Corey', James: 'James' }, null, null, { label: 'Whose contact' });
+      const err = h('p.field-error', { role: 'alert' });
+      put(h('h3', 'Add this contact?'), h('p', `"${rec.new_contact?.name || a.title}"`),
+        h('p.small.muted', 'It goes into the CRM now as a Target. The app sends nothing and contacts no one.'),
+        h('label', 'Whose contact is it?'), owner.el, err,
+        h('div.sheet-actions.row',
+          h('button.grow', { type: 'button', onclick: view }, 'Back'),
+          h('button.primary.grow', { type: 'button', onclick: async () => {
+            if (!owner.value) { err.textContent = 'Choose Corey or James.'; return; }
+            await decide('approved', { ...rec, _owner: owner.value });
+          } }, 'Yes, add it')));
+    };
+
     const reject = () => {
       const note = h('input', { placeholder: 'Why? (optional, helps the agent redraft)', 'aria-label': 'Reason for rejecting' });
       put(h('h3', 'Reject this?'), h('p', `"${a.title}"`), note,
@@ -141,6 +195,7 @@ export function openApproval(a) {
     };
 
     const edit = () => {
+      if (a.kind === 'contact') return editContact();
       const email = a.kind === 'email' && !a.action_tool;
       const to = email ? h('input', { type: 'email', value: a.to || '', 'aria-label': 'Send to', autocomplete: 'off' }) : null;
       const subject = a.kind === 'email' ? h('input', { value: a.subject || '', 'aria-label': 'Email subject' }) : null;
@@ -190,6 +245,35 @@ export function openApproval(a) {
             h('button.grow', { type: 'button', onclick: view }, 'Back'),
             h('button.grow', { type: 'button', onclick: async () => {
               const errs = await save(a.path, { ...changed(), status: 'awaiting' }, { base, message: `Edited draft: ${a.title}` });
+              if (errs.length) { err.textContent = errs.join('; '); return; }
+              close(); toast('Changes saved; still waiting for a decision');
+            } }, 'Save, decide later'))));
+    };
+
+    // Edit a proposed contact's details before approving it.
+    const editContact = () => {
+      const nc = a.new_contact || {};
+      const f = Object.fromEntries(CONTACT_FIELDS.map(([k, l]) => [k, h('input', { value: nc[k] || '', 'aria-label': l, autocomplete: 'off' })]));
+      const err = h('p.field-error', { role: 'alert' });
+      const changed = () => {
+        const next = { ...nc };
+        for (const [k] of CONTACT_FIELDS) { const v = f[k].value.trim(); if (v) next[k] = v; else delete next[k]; }
+        return { ...base, new_contact: next, edited_by: me };
+      };
+      put(h('h3', 'Edit the contact'),
+        ...CONTACT_FIELDS.map(([k, l]) => [h('label', l), f[k]]), err,
+        h('div.sheet-actions.stack',
+          h('button.primary.big.wide', { type: 'button', onclick: () => {
+            const rec = changed();
+            if (!rec.new_contact.name) { err.textContent = 'A contact needs a name.'; return; }
+            approveContact(rec);
+          } }, 'Save and add'),
+          h('div.row',
+            h('button.grow', { type: 'button', onclick: view }, 'Back'),
+            h('button.grow', { type: 'button', onclick: async () => {
+              const rec = changed();
+              if (!rec.new_contact.name) { err.textContent = 'A contact needs a name.'; return; }
+              const errs = await save(a.path, { ...rec, status: 'awaiting' }, { base, message: `Edited draft: ${a.title}` });
               if (errs.length) { err.textContent = errs.join('; '); return; }
               close(); toast('Changes saved; still waiting for a decision');
             } }, 'Save, decide later'))));

@@ -89,7 +89,7 @@ export function contactView(root, ctx, id) {
   );
 }
 
-function uniqueContactId(name) {
+export function uniqueContactId(name) {
   const ids = new Set(data().contacts.map(c => c.id));
   let id = slugify(name), n = 2;
   while (ids.has(id)) id = `${slugify(name)}-${n++}`;

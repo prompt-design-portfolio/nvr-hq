@@ -58,7 +58,7 @@ export const WORKSTREAMS = {
   'pouring': 'Pouring and packing', 'customer-service': 'Customer service',
   'hub': 'NVR HQ', 'other': 'Other',
 };
-export const APPROVAL_KINDS = { email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
+export const APPROVAL_KINDS = { contact: 'New contact', email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
 export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
 export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
@@ -201,6 +201,9 @@ export const TYPES = {
       action_args: { type: 'object', label: 'Action details' },
       drop: { type: 'text', label: 'Drop' },
       contact: { type: 'text', label: 'Contact' },
+      // A proposed CRM contact (kind: contact), found by an agent. Approving it
+      // in the hub adds it to the CRM straight away; nothing is sent.
+      new_contact: { type: 'object', label: 'Proposed contact' },
       sources: { type: 'list', required: true, label: 'Sources' },
       ...stamp,
     },
@@ -212,6 +215,12 @@ export const TYPES = {
       if (r.action_tool && !/^[a-z_-]+$/.test(r.action_tool)) e.push('action_tool must be a plain tool name like create_event');
       if (r.action_args && !r.action_tool) e.push('action_args needs action_tool');
       if (r.action_tool && (!r.action_args || typeof r.action_args !== 'object')) e.push('an action needs its details in action_args');
+      if (r.kind === 'contact') {
+        const c = r.new_contact;
+        if (!c || typeof c !== 'object' || !c.name || !STAGES[c.type]) e.push('a new contact needs new_contact with a name and a type such as guide or tackle-shop');
+        if (r.action_tool) e.push('a new contact is not an action');
+      }
+      if (r.new_contact && r.kind !== 'contact') e.push('new_contact belongs only on kind: contact');
       return e;
     },
   },
