@@ -67,6 +67,24 @@ export const DROP_STATUS = { planned: 'Planned', announced: 'Announced', early: 
 export const BRIEFING_KINDS = { sunday: 'Sunday briefing', daily: 'Daily check', reminder: 'Reminder', plan: 'Plan', other: 'Other' };
 export const TASK_STATUS = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', done: 'Done' };
 
+// Money, manufacturing and stock (Corey, 11 Dec 2026). Amounts are dollars
+// and cents kept as text ("12.50") so they never round; empty means not
+// known, never zero. Owners enter these; agents only read them.
+export const MONEY_CATEGORIES = { tooling: 'Tooling and molds', production: 'Factory production', materials: 'Materials and supplies', packaging: 'Packaging', samples: 'Samples', freight: 'Freight and shipping', duties: 'Duties and fees', legal: 'Legal and registration', software: 'Software and subscriptions', marketing: 'Marketing', shows: 'Shows and events', travel: 'Travel', other: 'Other' };
+export const PAID_BY = { Corey: 'Corey', James: 'James', Business: 'The business' };
+export const MONEY_FROM = { Corey: 'Corey', James: 'James', Customer: 'A customer', Other: 'Other' };
+export const IN_KINDS = { contribution: 'Owner putting money in', sale: 'Sale', refund: 'Refund', other: 'Other' };
+export const TAX_FLAGS = { excise: 'May matter for excise tax', 'import-duty': 'May matter for import duty' };
+export const SAMPLE_STATUS = { requested: 'Requested', received: 'Received', approved: 'Approved', rejected: 'Rejected' };
+export const ORDER_KINDS = { production: 'Production', packaging: 'Packaging' };
+export const ORDER_STATUS = { quoted: 'Quoted', ordered: 'Ordered', 'in-production': 'In production', shipped: 'Shipped', received: 'Received', cancelled: 'Cancelled' };
+export const SIZES = ['5 inch', '7 inch'];
+export const UNITS = { bait: 'Baits', pack: 'Packs', item: 'Items' };
+export const OUT_KINDS = { sample: 'Sample to a shop or guide', giveaway: 'Giveaway', sale: 'Sale', damaged: 'Damaged or lost', other: 'Other' };
+export const STOCK_SOURCES = { hand: 'Hand-poured', factory: 'Factory' };
+export const MONEY_RE = /^\d{1,8}(\.\d{1,2})?$/;
+export const DECIMAL_RE = /^\d{1,8}(\.\d{1,4})?$/;
+
 const stamp = {
   updated_by: { type: 'text', required: true, label: 'Updated by' },
   updated_at: { type: 'datetime', required: true, label: 'Updated at' },
@@ -311,6 +329,159 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // A manufacturer's quote, recorded exactly as given.
+  quote: {
+    folder: 'data/mfg/quotes',
+    fields: {
+      contact: { type: 'text', required: true, label: 'Manufacturer (CRM)' },
+      date: { type: 'date', required: true, label: 'Date given' },
+      given_by: { type: 'text', label: 'Given by' },
+      for: { type: 'text', label: 'What was quoted' },
+      currency: { type: 'text', label: 'Currency' },
+      tiers: { type: 'rows', label: 'Unit price by quantity', of: { qty: { type: 'count', required: true }, price: { type: 'money' }, per: { type: 'text' } } },
+      min_order: { type: 'text', label: 'Minimum order' },
+      tooling: { type: 'money', label: 'Tooling or mold cost' },
+      tooling_note: { type: 'text', label: 'Tooling, as given' },
+      sample_cost: { type: 'money', label: 'Sample cost' },
+      lead_time: { type: 'text', label: 'Lead time' },
+      payment_terms: { type: 'text', label: 'Payment terms' },
+      material: { type: 'text', label: 'Material' },
+      colours: { type: 'text', label: 'Colours' },
+      packing: { type: 'text', label: 'Packing' },
+      includes: { type: 'text', label: 'Included' },
+      freight: { type: 'text', label: 'Freight, as given' },
+      origin: { type: 'text', label: 'Ships from (country)' },
+      valid_until: { type: 'date', label: 'Valid until' },
+      photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+  },
+  sample: {
+    folder: 'data/mfg/samples',
+    fields: {
+      contact: { type: 'text', required: true, label: 'From (CRM)' },
+      what: { type: 'text', required: true, label: 'What' },
+      status: { type: 'enum', required: true, values: Object.keys(SAMPLE_STATUS), label: 'Status' },
+      requested: { type: 'date', label: 'Requested' },
+      received: { type: 'date', label: 'Received' },
+      quote: { type: 'text', label: 'Quote' },
+      money: { type: 'text', label: 'Money entry' },
+      photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+  },
+  money: {
+    folder: 'data/money',
+    fields: {
+      direction: { type: 'enum', required: true, values: ['out', 'in'], label: 'Money out or in' },
+      amount: { type: 'money', required: true, label: 'Amount' },
+      date: { type: 'date', required: true, label: 'Date' },
+      what: { type: 'text', required: true, label: 'What it was for' },
+      category: { type: 'enum', values: Object.keys(MONEY_CATEGORIES), label: 'Category' },
+      paid_by: { type: 'enum', values: Object.keys(PAID_BY), label: 'Who paid' },
+      from: { type: 'enum', values: Object.keys(MONEY_FROM), label: 'From' },
+      in_kind: { type: 'enum', values: Object.keys(IN_KINDS), label: 'Kind' },
+      item: { type: 'text', label: 'Supply or packaging item' },
+      quantity: { type: 'decimal', label: 'Quantity' },
+      unit: { type: 'text', label: 'Unit' },
+      order: { type: 'text', label: 'Order' },
+      contact: { type: 'text', label: 'Contact (CRM)' },
+      flags: { type: 'choices', values: Object.keys(TAX_FLAGS), label: 'Tax flags' },
+      receipt: { type: 'text', label: 'Receipt photo' },
+      ...stamp,
+    },
+    check: r => {
+      const e = [];
+      if (r.direction === 'out') { if (!r.category) e.push('category is required for money out'); if (!r.paid_by) e.push('who paid is required for money out'); if (r.from || r.in_kind) e.push('from and kind are for money in'); }
+      if (r.direction === 'in') { if (!r.from) e.push('from is required for money in'); if (!r.in_kind) e.push('kind is required for money in'); if (r.paid_by) e.push('who paid is for money out'); }
+      if (r.direction === 'in' && r.in_kind === 'contribution' && !['Corey', 'James'].includes(r.from)) e.push('a contribution comes from Corey or James');
+      if ((r.quantity !== undefined) !== (r.item !== undefined)) e.push('item and quantity go together');
+      if (Number(r.amount) === 0) e.push('amount must be more than 0');
+      return e;
+    },
+  },
+  order: {
+    folder: 'data/mfg/orders',
+    fields: {
+      number: { type: 'text', required: true, label: 'Order number' },
+      contact: { type: 'text', required: true, label: 'Supplier (CRM)' },
+      kind: { type: 'enum', required: true, values: Object.keys(ORDER_KINDS), label: 'Kind' },
+      status: { type: 'enum', required: true, values: Object.keys(ORDER_STATUS), label: 'Status' },
+      quote: { type: 'text', label: 'Quote' },
+      lines: { type: 'rows', label: 'Lines', of: { size: { type: 'enum', values: SIZES }, colour: { type: 'text' }, item: { type: 'text' }, qty: { type: 'count', required: true }, unit: { type: 'enum', values: Object.keys(UNITS) }, unit_price: { type: 'money' }, per: { type: 'enum', values: Object.keys(UNITS) } } },
+      tooling: { type: 'money', label: 'Tooling or mold cost' },
+      retail_ready: { type: 'bool', label: 'Arrives packed, ready to sell' },
+      deposit: { type: 'due', label: 'Deposit' },
+      balance: { type: 'due', label: 'Balance' },
+      ship_promised: { type: 'date', label: 'Promised ship date' },
+      arrive_expected: { type: 'date', label: 'Expected arrival' },
+      photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+    check: r => (r.lines || []).flatMap((l, i) => [
+      ...(r.kind === 'production' && (!l.size || !l.colour) ? [`lines line ${i + 1}: a production line needs a size and a colour`] : []),
+      ...(r.kind === 'packaging' && !l.item ? [`lines line ${i + 1}: a packaging line needs an item`] : []),
+    ]),
+  },
+  delivery: {
+    folder: 'data/mfg/deliveries',
+    fields: {
+      order: { type: 'text', required: true, label: 'Order' },
+      date: { type: 'date', required: true, label: 'Date received' },
+      lines: { type: 'rows', required: true, label: 'Lines', of: { size: { type: 'enum', values: SIZES }, colour: { type: 'text' }, item: { type: 'text' }, unit: { type: 'enum', required: true, values: Object.keys(UNITS) }, received: { type: 'count', required: true }, rejected: { type: 'count' }, reason: { type: 'text' } } },
+      photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+  },
+  pour: {
+    folder: 'data/stock/pours',
+    fields: {
+      date: { type: 'date', required: true, label: 'Date' },
+      poured_by: { type: 'enum', required: true, values: ['Corey', 'James', 'Both'], label: 'Poured by' },
+      size: { type: 'enum', required: true, values: SIZES, label: 'Size' },
+      colour: { type: 'text', required: true, label: 'Colour' },
+      recipe: { type: 'text', label: 'Recipe (Pour Lab)' },
+      poured: { type: 'count', required: true, label: 'Baits poured' },
+      rejected: { type: 'count', label: 'Rejected' },
+      reason: { type: 'text', label: 'Why rejected' },
+      hours: { type: 'decimal', label: 'Hours' },
+      supplies: { type: 'rows', label: 'Supplies used', of: { item: { type: 'text', required: true }, quantity: { type: 'decimal', required: true }, unit: { type: 'text' } } },
+      photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+    check: r => (r.rejected || 0) > (r.poured || 0) ? ['more rejected than poured'] : [],
+  },
+  packing: {
+    folder: 'data/stock/packing',
+    fields: {
+      date: { type: 'date', required: true, label: 'Date' },
+      by: { type: 'enum', required: true, values: ['Corey', 'James', 'Both'], label: 'Packed by' },
+      size: { type: 'enum', required: true, values: SIZES, label: 'Size' },
+      colour: { type: 'text', required: true, label: 'Colour' },
+      source: { type: 'enum', required: true, values: Object.keys(STOCK_SOURCES), label: 'Baits from' },
+      from: { type: 'text', label: 'Pour or order' },
+      packs: { type: 'count', required: true, label: 'Packs made' },
+      packaging: { type: 'rows', label: 'Packaging used', of: { item: { type: 'text', required: true }, quantity: { type: 'decimal', required: true }, unit: { type: 'text' } } },
+      ...stamp,
+    },
+  },
+  stockout: {
+    folder: 'data/stock/out',
+    fields: {
+      date: { type: 'date', required: true, label: 'Date' },
+      by: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'By' },
+      kind: { type: 'enum', required: true, values: Object.keys(OUT_KINDS), label: 'Kind' },
+      size: { type: 'enum', required: true, values: SIZES, label: 'Size' },
+      colour: { type: 'text', required: true, label: 'Colour' },
+      unit: { type: 'enum', required: true, values: ['bait', 'pack'], label: 'Baits or packs' },
+      quantity: { type: 'count', required: true, label: 'How many' },
+      source: { type: 'enum', required: true, values: Object.keys(STOCK_SOURCES), label: 'From' },
+      contact: { type: 'text', label: 'Contact (CRM)' },
+      money: { type: 'text', label: 'Money entry' },
+      ...stamp,
+    },
+    check: r => r.quantity === 0 ? ['quantity must be more than 0'] : [],
+  },
   // One limited drop: a colour released on a date, with early access for the
   // waiting list first.
   drop: {
@@ -353,7 +524,7 @@ function validClock(s) {
 
 // Returns a list of plain-language problems; an empty list means the record is good.
 export function validate(typeName, rec) {
-  const t = TYPES[typeName];
+  const t = typeof typeName === 'string' ? TYPES[typeName] : typeName;
   if (!t) return [`unknown record type ${typeName}`];
   const errs = [];
   for (const [k, f] of Object.entries(t.fields)) {
@@ -369,6 +540,18 @@ export function validate(typeName, rec) {
       case 'object': if (!v || typeof v !== 'object' || Array.isArray(v)) errs.push(`${k} must be a set of named details`); break;
       case 'list': if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) errs.push(`${k} must be a list of text`); break;
       case 'enum': if (!f.values.includes(v)) errs.push(`${k} must be one of: ${f.values.join(', ')}`); break;
+      case 'money': if (!MONEY_RE.test(String(v))) errs.push(`${k} must be an amount like 12.50`); break;
+      case 'decimal': if (!DECIMAL_RE.test(String(v))) errs.push(`${k} must be a number like 2.5`); break;
+      case 'count': if (!Number.isInteger(v) || v < 0) errs.push(`${k} must be a whole number`); break;
+      case 'choices': if (!Array.isArray(v) || v.some(x => !f.values.includes(x))) errs.push(`${k} must be from: ${f.values.join(', ')}`); break;
+      case 'rows':
+        if (!Array.isArray(v) || v.some(x => !x || typeof x !== 'object' || Array.isArray(x))) { errs.push(`${k} must be a list of lines`); break; }
+        v.forEach((row, i) => { for (const e of validate({ fields: f.of }, row)) errs.push(`${k} line ${i + 1}: ${e}`); });
+        break;
+      case 'due': // { amount, due, money }: a payment
+        if (!v || typeof v !== 'object' || Array.isArray(v)) { errs.push(`${k} must be a payment`); break; }
+        for (const e of validate({ fields: { amount: { type: 'money' }, due: { type: 'date' }, money: { type: 'text' } } }, v)) errs.push(`${k}: ${e}`);
+        break;
     }
   }
   for (const k of Object.keys(rec)) {
@@ -391,6 +574,14 @@ export function typeForPath(path) {
   if (/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'numbers';
   if (/^data\/briefings\/[^/]+\.md$/.test(path)) return 'briefing';
   if (/^data\/settings\/(corey|james)\.md$/.test(path)) return 'settings';
+  if (/^data\/mfg\/quotes\/[^/]+\.md$/.test(path)) return 'quote';
+  if (/^data\/mfg\/samples\/[^/]+\.md$/.test(path)) return 'sample';
+  if (/^data\/mfg\/orders\/[^/]+\.md$/.test(path)) return 'order';
+  if (/^data\/mfg\/deliveries\/[^/]+\.md$/.test(path)) return 'delivery';
+  if (/^data\/money\/[^/]+\.md$/.test(path)) return 'money';
+  if (/^data\/stock\/pours\/[^/]+\.md$/.test(path)) return 'pour';
+  if (/^data\/stock\/packing\/[^/]+\.md$/.test(path)) return 'packing';
+  if (/^data\/stock\/out\/[^/]+\.md$/.test(path)) return 'stockout';
   if (/^data\/digests\/\d{4}-\d{2}-\d{2}-(corey|james)\.md$/.test(path)) return 'digest';
   return null;
 }

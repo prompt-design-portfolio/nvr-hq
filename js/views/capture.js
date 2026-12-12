@@ -1,22 +1,7 @@
 // Quick capture: a line of text (typed or spoken through the keyboard mic)
 // and an optional photo. The chief-of-staff agent files it later.
-import { h, fill, icon, toast, sheet, nowStamp, fileStamp, niceDate } from '../util.js';
+import { h, fill, icon, toast, sheet, nowStamp, fileStamp, niceDate, shrink } from '../util.js';
 import { data, save, photoUrl, state } from '../store.js';
-
-async function shrink(file) {
-  const MAX = 1600;
-  let bmp;
-  try { bmp = await createImageBitmap(file); }
-  catch {
-    bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
-  }
-  const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.82);
-  return url.split(',')[1];
-}
 
 export function capture(me) {
   sheet(close => {

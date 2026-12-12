@@ -126,3 +126,46 @@ export function icon(name) {
   s.innerHTML = P[name] || '';
   return s;
 }
+
+// A photo from the camera or library, made small enough to save quickly.
+export async function shrink(file) {
+  const MAX = 1600;
+  let bmp;
+  try { bmp = await createImageBitmap(file); }
+  catch {
+    bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  }
+  const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.82);
+  return url.split(',')[1];
+}
+
+// Several photos on one entry: returns the field and the photos to save.
+// Each photo is saved under dir as <stamp>-<n>.jpg; existing ones are kept.
+export function photoPicker(existing = [], { label = 'Add a photo', photoUrl } = {}) {
+  const added = [];
+  const shown = h('div.photo-row');
+  const draw = () => {
+    shown.replaceChildren(
+      ...existing.map(p => { const img = h('img.photo-small', { alt: 'Saved photo', loading: 'lazy' }); photoUrl && photoUrl(p).then(u => { if (u) img.src = u; }).catch(() => {}); return img; }),
+      ...added.map((b64, i) => h('div.photo-new', h('img.photo-small', { src: `data:image/jpeg;base64,${b64}`, alt: `New photo ${i + 1}` }),
+        h('button.ghost.small', { type: 'button', onclick: () => { added.splice(i, 1); draw(); } }, 'Remove'))));
+  };
+  const msg = h('p.small.muted', { role: 'status' });
+  const input = h('input.sr', { type: 'file', accept: 'image/*', 'aria-label': label, onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    msg.textContent = 'Preparing photo…';
+    try { added.push(await shrink(f)); msg.textContent = ''; draw(); }
+    catch { msg.textContent = 'That photo could not be read. Try another.'; }
+    e.target.value = '';
+  } });
+  draw();
+  return {
+    el: h('div', h('label.btn', { style: 'margin:0;color:var(--white)' }, icon('camera'), label, input), msg, shown),
+    // The photos to save with the record, and the record's full list.
+    files(dir, stamp) { return added.map((b64, i) => ({ path: `${dir}/${stamp}-${existing.length + i + 1}.jpg`, b64 })); },
+  };
+}

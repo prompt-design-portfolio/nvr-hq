@@ -12,6 +12,7 @@ export function moreView(root, ctx) {
     h('div.topbar', h('h1', 'More')),
     h('div.list',
       h('a.item', { href: '#/scorecard' }, h('div.main', h('div.title', 'Scorecard'), h('div.sub', 'This week against the launch targets; enter the week\'s numbers'))),
+      h('a.item', { href: '#/mfg' }, h('div.main', h('div.title', 'Manufacturing'), h('div.sub', 'Quotes as given, samples, orders and receiving'))),
       h('a.item', { href: '#/library' }, h('div.main', h('div.title', 'Library'), h('div.sub', 'Search plans, research, vendors, drawings, CAD and brand files'))),
       (n => h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Approvals'), h('div.sub', 'Drafts waiting for a yes or no')), n ? h('span.badge.gold', String(n)) : null))(data().approvals.filter(a => a.status === 'awaiting').length),
       h('a.item', { href: '#/briefings' }, h('div.main', h('div.title', 'Briefings'), h('div.sub', 'The Sunday briefing and other notes from the agents'))),

@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james)\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -289,6 +289,15 @@ export async function remove(path, { message } = {}) {
 }
 
 let flushAgain = false;
+// A file name for a new entry that no other record or waiting save uses:
+// two entries saved in the same second by one person get -2, -3.
+export function freePath(dir, stamp, ext = '.md') {
+  const used = p => p in S.paths || p in S.files || S.queue.some(o => o.path === p);
+  let p = `${dir}/${stamp}${ext}`, n = 2;
+  while (used(p)) p = `${dir}/${stamp}-${n++}${ext}`;
+  return p;
+}
+
 export async function flush() {
   if (!S.gh || !S.queue.length) return;
   if (S.flushing) { flushAgain = true; return; }
@@ -498,6 +507,14 @@ export function data() {
     drops: recs(/^data\/drops\/[^/]+\.md$/).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name)),
     briefings: recs(/^data\/briefings\/[^/]+\.md$/),
     settings: recs(/^data\/settings\/(corey|james)\.md$/),
+    quotes: recs(/^data\/mfg\/quotes\/[^/]+\.md$/),
+    samples: recs(/^data\/mfg\/samples\/[^/]+\.md$/),
+    orders: recs(/^data\/mfg\/orders\/[^/]+\.md$/),
+    deliveries: recs(/^data\/mfg\/deliveries\/[^/]+\.md$/),
+    money: recs(/^data\/money\/[^/]+\.md$/),
+    pours: recs(/^data\/stock\/pours\/[^/]+\.md$/),
+    packing: recs(/^data\/stock\/packing\/[^/]+\.md$/),
+    stockout: recs(/^data\/stock\/out\/[^/]+\.md$/),
     numbers: recs(/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/),
     products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),
     lab: { dyes: labRecs('dyes'), recipes: labRecs('recipes') },

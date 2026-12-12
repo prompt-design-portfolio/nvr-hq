@@ -243,3 +243,15 @@ dl.numbers dd { text-align: right; }
 .bar:focus-visible { outline: 2px solid var(--white); }
 .bar-dates { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; font-size: 11px; color: var(--muted); text-align: center; margin: 4px 0 6px; white-space: nowrap; }
 .sheet h4 { margin: 18px 0 4px; color: var(--gold); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+
+/* Manufacturing, money and stock */
+.tier { display: grid; grid-template-columns: 1fr 1fr 1.4fr 44px; gap: 6px; align-items: center; }
+.tier input { min-width: 0; }
+.photo-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.photo-small { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.photo-new { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.compare-wrap { overflow-x: auto; margin: 12px -16px 0; padding: 0 16px; }
+table.compare { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+table.compare th, table.compare td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; min-width: 130px; }
+table.compare thead th { color: var(--gold); position: sticky; top: 0; background: var(--black); }
+table.compare tbody th { color: var(--muted); font-weight: 500; min-width: 110px; position: sticky; left: 0; background: var(--black); }
