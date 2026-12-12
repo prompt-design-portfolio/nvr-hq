@@ -206,6 +206,9 @@ export async function save(path, rec, { base = null, message, photo = null, phot
   if (waiting) {
     if (waiting.kind === 'delete') return ['This was just deleted; wait for it to send.'];
     waiting.next = full; waiting.message = op.message;
+    // A decision folded into an unsent edit still only counts for the text
+    // on screen: keep every field either save said must not have changed.
+    if (mustMatch?.length || waiting.mustMatch?.length) waiting.mustMatch = [...new Set([...(waiting.mustMatch || []), ...(mustMatch || [])])];
     if (photos.length) waiting.photos = [...photosOf(waiting), ...photos], delete waiting.photo;
   }
   else S.queue.push(op);

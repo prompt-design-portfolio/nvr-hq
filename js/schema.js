@@ -194,7 +194,7 @@ export const TYPES = {
       done_note: { type: 'text', label: 'What was done' },
       drop: { type: 'text', label: 'Drop' },
       contact: { type: 'text', label: 'Contact' },
-      sources: { type: 'list', label: 'Sources' },
+      sources: { type: 'list', required: true, label: 'Sources' },
       ...stamp,
     },
     check(r) {
