@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james)\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -497,6 +497,7 @@ export function data() {
     waitlist: recs(/^data\/waitlist\/[^/]+\.md$/),
     drops: recs(/^data\/drops\/[^/]+\.md$/).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name)),
     briefings: recs(/^data\/briefings\/[^/]+\.md$/),
+    settings: recs(/^data\/settings\/(corey|james)\.md$/),
     numbers: recs(/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/),
     products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),
     lab: { dyes: labRecs('dyes'), recipes: labRecs('recipes') },

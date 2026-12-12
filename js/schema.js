@@ -290,6 +290,27 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // One owner's own settings: for now only whether the morning digest is
+  // emailed (owners' decision, 11 Dec 2026). data/settings/corey.md or james.md.
+  settings: {
+    folder: 'data/settings',
+    fields: {
+      owner: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Owner' },
+      digest: { type: 'enum', required: true, values: ['on', 'off'], label: 'Morning digest' },
+      ...stamp,
+    },
+  },
+  // A copy of a morning digest as it was sent, written by the send gate.
+  digest: {
+    folder: 'data/digests',
+    fields: {
+      owner: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Owner' },
+      date: { type: 'date', required: true, label: 'Date' },
+      to: { type: 'text', required: true, label: 'To' },
+      subject: { type: 'text', required: true, label: 'Subject' },
+      ...stamp,
+    },
+  },
   // One limited drop: a colour released on a date, with early access for the
   // waiting list first.
   drop: {
@@ -369,6 +390,8 @@ export function typeForPath(path) {
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';
   if (/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'numbers';
   if (/^data\/briefings\/[^/]+\.md$/.test(path)) return 'briefing';
+  if (/^data\/settings\/(corey|james)\.md$/.test(path)) return 'settings';
+  if (/^data\/digests\/\d{4}-\d{2}-\d{2}-(corey|james)\.md$/.test(path)) return 'digest';
   return null;
 }
 

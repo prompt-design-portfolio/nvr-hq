@@ -1,6 +1,6 @@
 // More: who is signed in, sync, lock, sign out.
 import { h, fill, icon, niceDate } from '../util.js';
-import { state, sync, flush, data } from '../store.js';
+import { state, sync, flush, data, save } from '../store.js';
 import { CONFIG } from '../github.js';
 import { wipe } from '../vault.js';
 import { VERSION } from '../version.js';
@@ -22,6 +22,7 @@ export function moreView(root, ctx) {
       h('a.item', { href: '#/guide' }, h('div.main', h('div.title', 'User guide'), h('div.sub', 'How to use every feature'))),
       h('a.item', { href: '#/captures' }, h('div.main', h('div.title', 'Captures'), h('div.sub', 'Notes and photos waiting to be filed'))),
       h('a.item', { href: '#/products' }, h('div.main', h('div.title', 'Price and colours'), h('div.sub', 'Set the price and launch colours for each size')))),
+    digestCard(S.me, ctx),
     h('h2', 'This phone'),
     h('dl.kv.card',
       h('dt', 'Signed in as'), h('dd', `${S.me} (GitHub: ${S.login})`),
@@ -39,4 +40,24 @@ export function moreView(root, ctx) {
       } }, 'Sign out this phone')),
     h('p.small.muted', { style: 'margin-top:18px' }, 'If this phone is lost: sign in to github.com on any device, go to Settings → Developer settings → Personal access tokens, and delete the NVR HQ token. The hub on the lost phone stops working at once.'),
   );
+}
+
+// Morning digest (owners' decision, 11 Dec 2026): each owner turns their own
+// email on or off. data/settings/<owner>.md; on unless it says off.
+function digestCard(me, ctx) {
+  if (me !== 'Corey' && me !== 'James') return null;
+  const path = `data/settings/${me.toLowerCase()}.md`;
+  const rec = data().settings.find(r => r.path === path);
+  const on = !rec || rec.digest !== 'off';
+  const flip = async () => {
+    const base = rec ? (({ path: _p, id: _i, pending: _x, body: _b, ...f }) => f)(rec) : null;
+    await save(path, { owner: me, digest: on ? 'off' : 'on' }, { base, message: `${me}: morning digest ${on ? 'off' : 'on'}` });
+    ctx.redraw();
+  };
+  return [h('h2', 'Morning digest'),
+    h('div.card',
+      h('div.row', { style: 'align-items:center' },
+        h('div.grow', h('div', h('strong', on ? 'On' : 'Off')),
+          h('div.small.muted', on ? `Each morning about 7 am, "${me}: NVR digest" comes to the company mailbox: your tasks, CRM next steps, approvals waiting, tasks with no owner and dates.` : 'No digest email for you. James and Corey each have their own switch.')),
+        h('button', { role: 'switch', 'aria-checked': String(on), 'aria-label': 'Morning digest email', 'data-digest-switch': '', onclick: flip }, on ? 'Turn off' : 'Turn on')))];
 }
