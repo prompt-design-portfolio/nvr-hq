@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['A new tour', 'A step-by-step tour of everything, in seven chapters: the basics, contacts and sales, Approvals, marketing and Muse, money and stock, the owners\' office, and records. Each step opens the screen and says exactly what to tap. Take it all, or one chapter at a time.'],
   ['Routines run on', 'In More, System status: choose whose Claude runs the daily check, captures and Sunday briefing, Corey\'s or James\'s. The other account\'s runs stop at once and can send nothing. Each routine card says whose Claude ran it.'],
   ['Feedback and Improvements', 'Every screen has a Feedback button at the bottom right: pick wrong, harder than it should be, or idea, and say one line. Each week NVR HQ proposes up to five improvements from your feedback and your edits, in More, Owners\' office, Improvements. You approve; nothing is built until Corey says so.'],
   ['Marketing', 'In More, Marketing (and a card on Today): a week and month calendar of posts, ideas and drops; every post with Muse\'s figures and top posts; ideas you can turn into post drafts; footage marked used or unused; and Muse\'s switches.'],
@@ -46,7 +47,7 @@ function newsBody(me, ctx, { card }) {
     h('h3', 'Start here'),
     h('div.list', ...startHere().map(([href, t, s]) => h('a.item', { href, onclick: card ? markSeen : null }, h('div.main', h('div.title', t), h('div.sub', s))))),
     h('div.row', { style: 'margin-top:12px' },
-      h('button.primary.grow', { type: 'button', 'data-tour-start': '', onclick: () => { markSeen(); startTour(); } }, 'Take the tour'),
+      h('button.primary.grow', { type: 'button', 'data-tour-start': '', onclick: () => { markSeen(); startTour(); } }, tourUnseen() ? 'Take the new tour' : 'Take the tour'),
       card ? h('button.grow', { type: 'button', 'data-news-done': '', onclick: () => { markSeen(); ctx.redraw(); } }, 'Got it') : null),
   ];
 }
@@ -69,25 +70,68 @@ export function newsView(root, ctx) {
 }
 
 // ---- The tour ----------------------------------------------------------
-// Each step opens a screen and points at one thing. A step whose thing is
-// not on the screen (for example no contacts yet) is skipped.
+// Each step opens a screen and points at one thing, with plain "tap this,
+// then that" instructions. A step whose thing is not on the screen (for
+// example no contacts yet) is skipped. The tour changes nothing.
+//
+// TOUR_EDITION changes whenever Corey asks for a new tutorial after a big
+// update (Corey, 12 Dec 2026); each phone then offers "Take the new tour".
+export const TOUR_EDITION = '2026-12-12 routines and on duty';
+const TOURED = 'nvr.tour';
+export const tourUnseen = () => { try { return localStorage.getItem(TOURED) !== TOUR_EDITION; } catch { return false; } };
+const markToured = () => { try { localStorage.setItem(TOURED, TOUR_EDITION); } catch {} };
+
 const firstContact = () => {
   const cs = data().contacts;
   return (cs.find(c => c.type === 'tackle-shop') || cs.find(c => c.type === 'guide') || cs[0])?.id;
 };
-const STEPS = [
-  { route: '#/today', sel: 'section.hero', title: 'Today', text: 'Days to launch, and this week\'s stage of the launch plan. Below it: what is late, due today and this week, and what waits for your yes or no.' },
-  { route: '#/today', sel: '.who', title: 'Your day or your partner\'s', text: 'Today opens on your own. Tap the other name to see theirs.' },
-  { route: '#/today', sel: '.quick', title: 'The fastest buttons', text: 'Log a shop visit, capture a note or photo, or add a task. They all work with no signal and send when you are back online.' },
-  { route: '#/today', sel: 'nav.tabs button.plus', title: 'The gold +', text: 'The same three on every screen, one thumb away.' },
-  { route: '#/crm', sel: 'nav.tabs a[href="#/crm"]', title: 'CRM', text: 'Every shop, guide, supplier and customer. Search, or filter by type and stage.' },
-  { route: '#/crm', sel: '[data-samples-link]', title: 'Samples out', text: 'Who is holding NVR baits, for how long, and whether they have told you how they fished.' },
-  { route: () => firstContact() && `#/crm/${firstContact()}`, sel: '[data-brief-link]', title: 'Brief me', text: 'Before a visit or call: who they are, what was said, samples they hold and three talking points, all from what you logged.' },
-  { route: '#/tasks', sel: '[data-unowned], button.take', title: 'Take a task', text: 'Tasks opens on yours. Tasks start with no owner: this button lists them, and "Take it" makes one yours. Nobody else assigns them.' },
-  { route: '#/approvals', sel: '[data-approval]', title: 'Approvals', text: 'Every draft waits here: emails, invites, posts, new contacts. Read it, edit it, then approve or reject. Nothing goes out without a yes from one of you.' },
-  { route: '#/more', sel: '[data-dept]', title: 'More', text: 'Everything else, grouped like a company\'s departments: money, stock, manufacturing, marketing, the Pour Lab and the Library.' },
-  { route: '#/more', sel: '[data-digest-switch]', title: 'Your morning digest', text: 'A short email each morning with your day. Turn yours off here.' },
-  { route: '#/today', sel: null, title: 'That\'s it', text: 'Replay this tour any time: More, Records and admin, Take the tour. The full user guide is there too.' },
+export const CHAPTERS = [
+  ['basics', 'The basics', 'Today, the status line, the quick buttons and Feedback'],
+  ['sales', 'Contacts and sales', 'CRM, Brief me, samples, waiting list, prospecting, tasks'],
+  ['approvals', 'Approvals', 'How a yes or no works, and what happens after'],
+  ['marketing', 'Marketing and Muse', 'Calendar, posts, ideas, footage and Muse\'s switches'],
+  ['business', 'Money, factory and stock', 'Expenses, quotes, pouring and stock'],
+  ['office', 'Owners\' office', 'Scorecard, System status, who runs the routines, Improvements'],
+  ['records', 'Records and admin', 'Library, Pour Lab, your digest switch, the guide'],
+];
+export const STEPS = [
+  // The basics
+  { ch: 'basics', route: '#/today', sel: 'section.hero', title: 'Today', text: 'Your home screen. Days to launch and this week\'s stage of the launch plan are at the top. Scroll down for what is late, what is due today and this week, and what waits for your yes or no. Tap any line to open it.' },
+  { ch: 'basics', route: '#/today', sel: 'a.status-line', title: 'Is everything working?', text: 'This one line checks the routines that run on their own, the morning digest, the send gate and Muse. "All systems running" means nothing to do. If it says something needs a look, tap it: each card says what is wrong and what to do, in one sentence.' },
+  { ch: 'basics', route: '#/today', sel: '.who', title: 'Your day or your partner\'s', text: 'Today opens on your own day. Tap the other name to see your partner\'s, then tap yours to come back.' },
+  { ch: 'basics', route: '#/today', sel: '.quick', title: 'The fastest buttons', text: 'Log a visit: tap it, pick the shop or guide, tap what happened, add a line if you want, Save. Capture: a note, voice line or photo for an agent to file later. Add a task. All three work with no signal and send when you are back online.' },
+  { ch: 'basics', route: '#/today', sel: 'nav.tabs button.plus', title: 'The gold +', text: 'The same three buttons from any screen, one thumb away. Tap +, then pick one.' },
+  { ch: 'basics', route: '#/today', sel: '[data-feedback]', title: 'Feedback', text: 'On every screen. Something wrong, awkward, or an idea? Tap Feedback, pick "This was wrong", "Harder than it should be" or "Idea", type or tap the mic on your keyboard and say one line, then Save. It notes the screen and time itself. Each week NVR HQ turns your feedback into proposals.' },
+  // Contacts and sales
+  { ch: 'sales', route: '#/crm', sel: 'nav.tabs a[href="#/crm"]', title: 'CRM', text: 'Every shop, guide, supplier and customer. Type in the search box, or tap a type or stage to narrow the list. Tap a contact to open it; tap New contact to add one.' },
+  { ch: 'sales', route: '#/crm', sel: '[data-samples-link]', title: 'Samples out', text: 'Everyone holding NVR baits, oldest first: what they have, how many days, and their feedback or "No feedback yet" in red. Tap a row to open that contact\'s brief.' },
+  { ch: 'sales', route: () => firstContact() && `#/crm/${firstContact()}`, sel: '[data-brief-link]', title: 'Brief me', text: 'Open any contact and tap Brief me before a visit or call: who they are, the stage, the open next step, up to three talking points (each from a real log), the samples they hold, and every visit. Works with no signal.' },
+  { ch: 'sales', route: '#/more', sel: 'a[href="#/waitlist"]', title: 'Waiting list', text: 'More, Sales, Waiting list: people waiting for baits. Tap "Add a person" and fill in name, how to reach them, colour or drop, and where they heard of NVR.' },
+  { ch: 'sales', route: '#/more', sel: 'a[href="#/prospecting"]', title: 'Prospecting', text: 'More, Sales, Prospecting: how many guides and tackle shops Claude should look for, and where. Change the numbers or areas and tap Save settings. Then in Claude Code say "run prospecting". Every find comes to Approvals with its sources; nobody is contacted.' },
+  { ch: 'sales', route: '#/tasks', sel: '[data-unowned], button.take', title: 'Take a task', text: 'Tasks opens on yours. New tasks start with no owner. Tap this to list them, then "Take it" on the ones that are yours. Nobody else assigns them. To finish one, open it and set Status to Done.' },
+  // Approvals
+  { ch: 'approvals', route: '#/approvals', sel: '[data-categories]', title: 'Approvals by category', text: 'Every draft from the agents and Muse waits here. These buttons narrow the list: guides, tackle shops, posts, emails and more, each with its count. Slide the row sideways to see them all.' },
+  { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'Open a draft', text: 'Tap a draft to open it. Read it and tap its source links to check the facts. Then: Edit to change it first; Approve (the button says what happens: send, post, add to the CRM); or Reject. One of you is enough.' },
+  { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'After you approve', text: 'Emails, invites and shares go out at the next routine run (7:40 am, 12:40 pm or 6:40 pm), exactly as approved. Posts go on Muse\'s list. A new contact goes straight into the CRM, and you pick whose it is. Nothing goes out without a yes.' },
+  // Marketing and Muse
+  { ch: 'marketing', route: '#/marketing', sel: '[data-tabs]', title: 'Marketing', text: 'More, Marketing. Five tabs: Calendar, Posts (with Muse\'s figures and top posts), Ideas, Footage (photos and videos, used or unused) and Muse. Tap a tab to switch.' },
+  { ch: 'marketing', route: '#/marketing', sel: '[data-day]', title: 'Add an idea to a day', text: 'In the Calendar, tap a day, then "Add an idea for this day". Type the idea, add a photo if you have one, Save. Later, open the idea and turn it into a post draft for Approvals.' },
+  { ch: 'marketing', route: '#/muse', sel: '[data-muse-switch]', title: 'Muse\'s switches', text: 'More, Marketing, Muse: three switches, all off to start: reply to comments, reply to DMs, and account housekeeping. Off means Muse does not do it. Each shows who changed it and when. Muse posts only what one of you approved.' },
+  // Money, factory and stock
+  { ch: 'business', route: '#/money', sel: 'text:Add expense', title: 'Add an expense', text: 'More, Finance, Money. Tap Add expense: the amount, what it was for, the category, who paid (Corey, James or the business), and a photo of the receipt. Save. Under 30 seconds, and it works with no signal. "Money in" records what each of you put in.' },
+  { ch: 'business', route: '#/money', sel: 'text:Add expense', title: 'The 50/50 split', text: 'Scroll down for spent this month, spent to date by category, and what each of you has put in. Tap any figure to see the sum behind it. The CSV button at the bottom exports the ledger for the accountant.' },
+  { ch: 'business', route: '#/mfg', sel: 'text:New quote', title: 'Factory quotes', text: 'More, Operations, Manufacturing. Tap New quote during a meeting and type what they say: price at each quantity, minimum order, tooling, samples, lead time, terms. Leave blank anything they did not say. With two or more, tap Compare quotes side by side.' },
+  { ch: 'business', route: '#/stock', sel: 'text:Pour', title: 'Stock', text: 'More, Operations, Stock. Pour: a hand-pour session (size, colour, recipe, baits poured and rejected). Pack: packs made. Stock out: samples to a contact, giveaways, sales. Stock on hand, stock on order and cost per pack are worked out from these.' },
+  // Owners' office
+  { ch: 'office', route: '#/scorecard', sel: '[data-target]', title: 'Scorecard', text: 'More, Owners\' office, Scorecard: this week against the launch targets. Use ‹ and › to change week. Scroll down to type the week\'s numbers the app cannot work out itself. Anything not entered shows as missing, never 0.' },
+  { ch: 'office', route: '#/status', sel: '[data-duty]', title: 'Routines run on', text: 'More, Owners\' office, System status. The routines run on one of your Claude accounts at a time. Tap Corey\'s Claude or James\'s Claude and confirm to switch. Runs on the other account stop and send nothing. Only switch if you both agree and that account is set up.' },
+  { ch: 'office', route: '#/status', sel: '[data-card]', title: 'Status cards', text: 'One card each: the routines, the morning digest, approved items, the send gate, Muse, checks and this phone. Green is fine. Amber needs a look. Red needs a look now. Grey is paused. Every amber or red card says what to do.' },
+  { ch: 'office', route: '#/improve', sel: '[data-tabs]', title: 'Improvements', text: 'More, Owners\' office, Improvements. Each Sunday up to five proposals arrive, made from your feedback and edits. Open one and tap Approve, Reject (with a reason) or Later. Approved ones wait on the Build list until Corey tells Claude Code "build the approved improvements". Your feedback tab shows what happened to each note you sent.' },
+  // Records and admin
+  { ch: 'records', route: '#/more', sel: 'a[href="#/library"]', title: 'Library', text: 'Plans, research, vendors, drawings, CAD and brand files, searchable. Agent playbooks are first. Type a word in the search box to find a file; tap it to open or download.' },
+  { ch: 'records', route: '#/more', sel: 'a[href="#/lab"]', title: 'Pour Recipe Lab and 3D viewers', text: 'The dye shelf, colour mixer and pour log, and the bait and mold viewers. Tap the back arrow at the top to return to the hub.' },
+  { ch: 'records', route: '#/more', sel: '[data-digest-switch]', title: 'Your morning digest', text: 'Each morning at about 6:50 your own short digest comes to the company mailbox: status, your late and due tasks, CRM next steps, approvals waiting and dates. Turn yours off or on here.' },
+  { ch: 'records', route: '#/more', sel: 'a[href="#/guide"]', title: 'User guide', text: 'Every feature, step by step. Replay this tour any time from More, Records and admin, Take the tour, and pick just one chapter if you like.' },
 ];
 
 let layer = null;
@@ -95,10 +139,25 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export function startTour() {
   endTour();
+  markToured();
   layer = h('div.tour', { 'data-tour': '', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Tour of the app' });
   document.body.append(layer);
   document.addEventListener('keydown', onKey);
-  show(0, 1);
+  menu();
+}
+// The first card: the whole tour, or one chapter.
+function menu() {
+  if (!layer) return;
+  current = null; steps = STEPS;
+  layer.classList.add('dim');
+  layer.replaceChildren(h('div.tour-card.tour-menu', { role: 'document', style: 'top:max(12px, env(safe-area-inset-top))' },
+    h('h3', 'Tour of NVR HQ'),
+    h('p', `${STEPS.length} short steps. Each one opens a screen, rings one thing in gold and says exactly what to tap. The tour changes nothing. Take it all, or pick a chapter.`),
+    h('button.primary.wide', { type: 'button', 'data-tour-all': '', onclick: () => { steps = STEPS; show(0, 1); } }, `Start the whole tour (${STEPS.length} steps)`),
+    h('div.list', { style: 'margin-top:10px' }, ...CHAPTERS.map(([k, t, sub]) => h('button.item', { type: 'button', 'data-tour-chapter': k, onclick: () => { steps = STEPS.filter(x => x.ch === k); show(0, 1); } },
+      h('div.main', h('div.title', t), h('div.sub', `${sub} · ${STEPS.filter(x => x.ch === k).length} steps`))))),
+    h('div.row', { style: 'margin-top:10px' }, h('button.ghost.grow', { type: 'button', 'data-tour-skip': '', onclick: endTour }, 'Not now'))));
+  layer.querySelector('[data-tour-all]').focus();
 }
 function onKey(e) { if (e.key === 'Escape') endTour(); }
 export function endTour() {
@@ -108,34 +167,42 @@ export function endTour() {
   window.removeEventListener('resize', place);
 }
 
-let current = null;
+let current = null, steps = STEPS;
+// Finds a step's target: a CSS selector, or text:<words> for a button or
+// link whose text starts with those words.
+function find(sel) {
+  if (!sel.startsWith('text:')) return document.querySelector(sel);
+  const want = sel.slice(5);
+  return [...document.querySelectorAll('#app button, #app a')].find(e => e.textContent.trim().startsWith(want)) || null;
+}
 async function show(i, dir) {
   if (!layer) return;
   if (i < 0) i = 0;
-  if (i >= STEPS.length) { endTour(); location.hash = '#/today'; return; }
-  const s = STEPS[i];
+  if (i >= steps.length) { endTour(); location.hash = '#/today'; return; }
+  const s = steps[i];
   const route = typeof s.route === 'function' ? s.route() : s.route;
   if (s.sel && !route) return show(i + dir, dir);
   if (route && location.hash !== route) location.hash = route;
   let el = null;
   if (s.sel) {
-    for (let k = 0; k < 40 && !el; k++) { await wait(50); el = document.querySelector(s.sel); }
+    for (let k = 0; k < 40 && !el; k++) { await wait(50); el = find(s.sel); }
     if (!layer) return;
     if (!el) return show(i + dir, dir);
     el.scrollIntoView({ block: 'center' });
     await wait(120);
   }
   current = { i, el };
-  const last = i === STEPS.length - 1;
+  const last = i === steps.length - 1;
+  const chapter = CHAPTERS.find(([k]) => k === s.ch)?.[1];
   layer.replaceChildren(
     h('div.tour-ring'),
     h('div.tour-card', { role: 'document' },
-      h('div.small.muted', `${i + 1} of ${STEPS.length}`),
+      h('div.small.muted', `${i + 1} of ${steps.length}${chapter ? ` · ${chapter}` : ''}`),
       h('h3', s.title),
       h('p', s.text),
       h('div.row',
         last ? null : h('button.ghost', { type: 'button', 'data-tour-skip': '', onclick: endTour }, 'Skip'),
-        i > 0 ? h('button', { type: 'button', 'data-tour-back': '', onclick: () => show(i - 1, -1) }, 'Back') : null,
+        i > 0 ? h('button', { type: 'button', 'data-tour-back': '', onclick: () => show(i - 1, -1) }, 'Back') : h('button', { type: 'button', 'data-tour-menu': '', onclick: menu }, 'Chapters'),
         h('button.primary.grow', { type: 'button', 'data-tour-next': '', onclick: () => show(i + 1, 1) }, last ? 'Done' : 'Next'))));
   window.addEventListener('resize', place);
   place();

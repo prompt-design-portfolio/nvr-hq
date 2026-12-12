@@ -284,6 +284,7 @@ ul.news li { margin: 6px 0; font-size: 15px; }
 .tour-card h3 { font-family: 'Unbounded', sans-serif; color: var(--gold); margin: 4px 0 6px; font-size: 18px; }
 .tour-card p { margin: 0 0 14px; }
 .tour-card .row { gap: 8px; }
+.tour-menu { max-height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
 
 /* System status (12 Dec 2026). Colour is never alone: every card also has a
