@@ -60,7 +60,7 @@ function render(opts = {}) {
   const S = store.state();
   // GitHub refused this phone's token: the phone's copy of the brain is
   // already gone. Show nothing but the way back in.
-  if (S.authError) { root.replaceChildren(tokenScreen(S)); return; }
+  if (S.authError) { closeTool(); root.replaceChildren(tokenScreen(S)); return; }
   const scrollY = opts.keepScroll === false ? 0 : window.scrollY;
   root.replaceChildren(main, nav);
   if (opts.keepFocus || opts.keepScroll !== false) window.scrollTo(0, scrollY);

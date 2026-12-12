@@ -35,7 +35,7 @@ export function dropsView(root, ctx) {
 
 export function editDrop(d) {
   sheet(close => {
-    const name = h('input', { value: d?.name || '', 'aria-label': 'Drop name', autofocus: !d, placeholder: 'For example: Black Widow drop 1' });
+    const name = h('input', { value: d?.name || '', 'aria-label': 'Drop name', autofocus: !d, placeholder: 'For example: Spring drop 1' });
     const colour = h('input', { value: d?.colour || '', 'aria-label': 'Colour' });
     const size = chipGroup(SIZES, d?.size || null, null, { allowNone: true, label: 'Size' });
     const qty = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: d?.quantity ?? '', 'aria-label': 'Packs' });

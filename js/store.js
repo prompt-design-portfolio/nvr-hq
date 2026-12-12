@@ -63,6 +63,7 @@ export async function sync() {
   if (!S.gh) return;
   if (S.syncing) { again = true; return; } // run once more when this one ends
   S.syncing = true; S.error = null; changed();
+  const gh = S.gh; // a refusal only counts for the token this sync used
   try {
     await flush();
     const t = await S.gh.tree();
@@ -86,7 +87,7 @@ export async function sync() {
     await persistCache();
   } catch (e) {
     if (e instanceof Offline) S.error = 'offline';
-    else if (e instanceof ApiError && e.status === 401) await lockOut(e.message);
+    else if (e instanceof ApiError && e.status === 401) { if (gh === S.gh) await lockOut(e.message); }
     else S.error = e.message;
   } finally {
     S.syncing = false; changed();
@@ -155,9 +156,35 @@ export async function readDoc(path) {
 // ---- saving ------------------------------------------------------------
 // rec: the full new record. base: the record as it was when the owner opened
 // it (null for a new file). Returns problems if the record breaks the rules.
-export async function save(path, rec, { base = null, message, photo = null, photos = null } = {}) {
+// mustMatch: fields the owner must have seen as they are now (an approval's
+// text, subject and recipient). If someone changed one of them since the
+// screen was opened, nothing is saved and the owner is asked to look again.
+const STALE = 'This changed since you opened it. Close it and open it again to see the latest version before you decide.';
+const sameRec = (a, b) => {
+  const norm = r => JSON.stringify(Object.entries(r || {}).filter(([k, v]) => !['updated_by', 'updated_at', 'path', 'id', 'pending'].includes(k) && v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)).sort(([x], [y]) => x.localeCompare(y)));
+  return norm(a) === norm(b);
+};
+const sameField = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+export async function save(path, rec, { base = null, message, photo = null, photos = null, mustMatch = [] } = {}) {
   const type = isJson(path) ? null : typeForPath(path);
-  const full = { ...rec, updated_by: S.me, updated_at: nowStamp() };
+  let full = { ...rec, updated_by: S.me, updated_at: nowStamp() };
+  // The screen was opened on an older version than the phone now holds (a
+  // sync brought in someone else's change). Combine with it here, field by
+  // field, rather than writing the old copy over their change.
+  let early = null;
+  const cur = S.files[path];
+  if (base && cur?.text && !cur.pending && !S.queue.some(o => o.path === path)) {
+    let now = null;
+    try { now = parseAt(path, cur.text); } catch {}
+    if (now && !sameRec(now, base)) {
+      if (mustMatch.some(k => !sameField(now[k], base[k]))) return [STALE];
+      const { merged, clashes } = merge(base, full, now);
+      full = { ...tidy(type, merged), updated_by: S.me, updated_at: full.updated_at };
+      if (clashes.length) early = { fields: clashes, theirs: now, theirsSha: cur.sha };
+      base = now;
+    }
+  }
   const { body, ...fields } = full;
   photos = photos || (photo ? [photo] : []);
   const errs = isJson(path) ? labCheck(path, full, photos) : validate(type, fields);
@@ -170,8 +197,9 @@ export async function save(path, rec, { base = null, message, photo = null, phot
     baseSha: base && !inFlight ? S.files[path]?.sha || null : null,
     lazySha: !!(base && inFlight),
     message: `${message || 'Update ' + path} (${S.me}, NVR HQ)`,
-    photos, at: nowStamp(), tries: 0,
+    photos, at: nowStamp(), tries: 0, mustMatch,
   };
+  if (early) op.conflict = early;
   // If this record is already waiting to send (and not being sent this
   // moment), fold the new change into it.
   const waiting = S.queue.find(o => o.path === path && !o.conflict && !o.sending);
@@ -235,16 +263,17 @@ export async function flush() {
   if (S.flushing) { flushAgain = true; return; }
   S.flushing = true; changed();
   let stopped = false;
+  const gh = S.gh;
   try {
     for (const op of [...S.queue]) {
-      if (op.conflict || !S.queue.includes(op)) continue;
+      if (op.conflict || op.stuck || !S.queue.includes(op)) continue;
       op.sending = true;
       try {
         await send(op);
-        delete op.error;
+        if (!op.stuck) delete op.error;
       } catch (e) {
         if (e instanceof Offline) { S.error = 'offline'; stopped = true; break; }
-        if (e instanceof ApiError && e.status === 401) { await lockOut(e.message); stopped = true; break; }
+        if (e instanceof ApiError && e.status === 401) { if (gh === S.gh) await lockOut(e.message); stopped = true; break; }
         op.tries++; op.error = e.message;
       } finally { op.sending = false; }
     }
@@ -297,7 +326,7 @@ async function send(op) {
   for (const p of photosOf(op)) {
     if (p.sent || (op.photo === p && op.photoSent)) continue;
     try { await S.gh.put(p.path, { b64: p.b64, message: `Photo for ${op.path} (${S.me}, NVR HQ)` }); }
-    catch (e) { if (!(e instanceof ApiError && e.status === 422)) throw e; } // already there from an earlier try
+    catch (e) { if (!(e instanceof ApiError && e.status === 422 && /sha/i.test(e.message))) throw e; } // already there from an earlier try
     p.sent = true; await persistQueue();
   }
   if (op.lazySha) { op.baseSha = S.files[op.path]?.sha || null; op.lazySha = false; }
@@ -315,6 +344,12 @@ async function send(op) {
     // of the same name already exists. Never rename; combine or ask.
     if (!op.base) op.base = {};
     const theirs = parseAt(op.path, remote.text);
+    // A decision on text that changed meanwhile is never combined in.
+    if ((op.mustMatch || []).some(k => !sameField(theirs[k], op.base[k]))) {
+      op.stuck = true; op.error = 'Not saved. ' + STALE;
+      S.files[op.path] = { sha: remote.sha, text: remote.text };
+      return;
+    }
     const { merged, clashes } = merge(op.base, op.next, theirs);
     if (clashes.length) {
       op.conflict = { fields: clashes, theirs, theirsSha: remote.sha };

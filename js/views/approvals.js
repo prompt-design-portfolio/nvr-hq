@@ -7,7 +7,7 @@
 // an approved email becomes a draft in the NVR mailbox that an owner still sends by hand.
 import { h, fill, icon, toast, sheet, niceDate, nowStamp } from '../util.js';
 import { data, save } from '../store.js';
-import { APPROVAL_KINDS, APPROVAL_STATUS } from '../schema.js';
+import { APPROVAL_KINDS, APPROVAL_STATUS, validate } from '../schema.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const forMe = (a, me) => !a.for || a.for === me || a.for === 'Both' || a.for === 'Unassigned';
@@ -18,13 +18,17 @@ export function awaitingFor(me) {
     .sort((a, b) => (a.drafted_at || a.updated_at).localeCompare(b.drafted_at || b.updated_at));
 }
 
+const invalid = a => { const { path, id, pending, body, ...f } = a; return validate('approval', f).length > 0; };
 export function approvalRow(a) {
   const sub = [`${APPROVAL_KINDS[a.kind] || a.kind} to ${a.to}`, ` · drafted by ${a.drafted_by}`];
   if (a.status !== 'awaiting') sub.push(` · ${APPROVAL_STATUS[a.status]}${a.decided_by ? ' by ' + a.decided_by : ''}`);
   if (a.pending) sub.push(' · waiting to send');
   return h('button.item', { type: 'button', 'data-approval': a.id, onclick: () => openApproval(a) },
     h('div.main', h('div.title', a.title), h('div.sub', ...sub)),
-    a.status === 'awaiting' ? h('span.badge.gold', 'Decide') : h('span.badge', APPROVAL_STATUS[a.status]));
+    a.status === 'awaiting' ? h('span.badge.gold', 'Decide')
+      // A file edited by hand that breaks the rules (say "approved" with no one
+      // named) is never shown as approved.
+      : invalid(a) ? h('span.badge.late', 'Needs fixing') : h('span.badge', APPROVAL_STATUS[a.status]));
 }
 
 export function approvalsView(root, ctx) {
@@ -54,7 +58,9 @@ export function openApproval(a) {
       if (status === 'awaiting') { delete rec.decided_by; delete rec.decided_at; delete rec.decision_note; }
       else { rec.decided_by = me; rec.decided_at = nowStamp(); }
       const verb = { approved: 'Approved', rejected: 'Rejected', awaiting: 'Back to waiting' }[status];
-      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}` });
+      // The decision only counts for the text on screen: if the draft changed
+      // since this was opened, nothing is saved and the owner looks again.
+      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind'] });
       if (errs.length) { toast(errs[0]); return false; }
       close();
       toast(status === 'approved' ? 'Approved. Nothing has been sent.' : status === 'rejected' ? 'Rejected' : 'Back to waiting');

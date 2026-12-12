@@ -3,11 +3,14 @@
 // (pasted here); people met in person are added by hand.
 import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp } from '../util.js';
 import { data, save } from '../store.js';
-import { WAIT_SOURCES, CONSENT, WAIT_STATUS, slugify } from '../schema.js';
+import { WAIT_SOURCES, CONSENT, WAIT_STATUS } from '../schema.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const clean = r => { for (const k of Object.keys(r)) if (r[k] === '' || r[k] === undefined || r[k] === null) delete r[k]; return r; };
-const pathFor = (name, n = '') => `data/waitlist/${fileStamp()}${n}-${slugify(name).slice(0, 40)}.md`;
+// File names and save messages never carry a person's name or contact details.
+const pathFor = (n = '') => `data/waitlist/${fileStamp()}${n}-${Math.random().toString(36).slice(2, 6)}.md`;
+const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
+const digits = s => String(s || '').replace(/\D/g, '');
 
 // How many people are waiting for a drop: those who asked for the drop by
 // name, plus those who asked for its colour.
@@ -71,9 +74,10 @@ export function editPerson(p, me) {
         source: source.value, consent: consent.value, date: date.value, status: status.value, by: base?.by || me });
       if (!rec.name) { err.textContent = 'Give their name.'; f.name.focus(); return; }
       if (!rec.email && !rec.phone && !rec.instagram) { err.textContent = 'Add an email, phone or Instagram so we can reach them.'; return; }
+      if (rec.email && !EMAIL.test(rec.email)) { err.textContent = 'That email does not look right.'; f.email.focus(); return; }
       if (!rec.source) { err.textContent = 'Choose where you met them.'; return; }
       if (!rec.consent) { err.textContent = 'Choose how they agreed to hear from us.'; return; }
-      const errs = await save(p ? p.path : pathFor(rec.name), rec, { base, message: p ? `Waiting list: update ${rec.name}` : `Waiting list: add ${rec.name}` });
+      const errs = await save(p ? p.path : pathFor(), rec, { base, message: p ? 'Waiting list: update a person' : 'Waiting list: add a person' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       close(); toast(p ? 'Saved' : 'Added to the waiting list');
     };
@@ -99,16 +103,22 @@ export function editPerson(p, me) {
 
 // ---- Paste from the store ----
 // Reads a CSV export (Shopify's customer export, or any sheet with a Name or
-// First Name/Last Name column and an Email column). Skips people already on
-// the list (same email), people the export says did not agree to emails, and
-// rows with no email or phone. Shows what it will do before it does it.
+// First Name/Last Name column, an Email or Phone column, and a column saying
+// whether they accept marketing). Keeps someone only if the export says they
+// agreed: by email (Accepts Email Marketing) or by text (Accepts SMS
+// Marketing, for their phone). Refuses an export with no such column. Skips
+// people already on the list (same email or phone). Shows what it will do
+// before it does it.
 export function parseCsv(text) {
   const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/, 1)[0];
+  const sep = !first.includes(',') && !first.includes('\t') && first.includes(';') ? ';' : null;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
     else if (c === '"') q = true;
-    else if (c === ',' || c === '\t') { row.push(cell); cell = ''; }
+    else if (c === ',' || c === '\t' || (sep && c === sep)) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
     else cell += c;
   }
@@ -123,20 +133,30 @@ export function planImport(text, existing) {
   const col = (...names) => head.findIndex(x => names.includes(x));
   const iFirst = col('first name'), iLast = col('last name'), iName = col('name', 'full name');
   const iEmail = col('email', 'email address'), iPhone = col('phone', 'default address phone');
-  const iOk = col('accepts email marketing', 'accepts marketing', 'email marketing');
+  const iOkEmail = col('accepts email marketing', 'accepts marketing', 'email marketing');
+  const iOkSms = col('accepts sms marketing', 'sms marketing');
   if (iEmail < 0 && iPhone < 0) return { error: 'No Email or Phone column found in the first line.' };
   if (iFirst < 0 && iName < 0) return { error: 'No Name or First Name column found in the first line.' };
-  const seen = new Set(existing.map(p => String(p.email || '').trim().toLowerCase()).filter(Boolean));
+  if (iOkEmail < 0 && iOkSms < 0) return { error: 'This export has no "Accepts Email Marketing" column, so it does not say who agreed to hear from us. Nothing was added. Export again from Shopify with that column.' };
+  const seenEmail = new Set(existing.map(p => String(p.email || '').trim().toLowerCase()).filter(Boolean));
+  const seenPhone = new Set(existing.map(p => digits(p.phone)).filter(d => d.length >= 7));
   const add = [], skip = { already: 0, noConsent: 0, noContact: 0 };
+  const yes = v => /^(yes|true|1|subscribed)$/i.test(v);
   for (const r of rows.slice(1)) {
     const get = i => (i >= 0 ? (r[i] || '').trim() : '');
     const name = get(iName) || [get(iFirst), get(iLast)].filter(Boolean).join(' ');
-    const email = get(iEmail).toLowerCase(), phone = get(iPhone);
+    let email = get(iEmail).toLowerCase(), phone = get(iPhone);
+    if (email && !EMAIL.test(email)) email = '';
     if (!email && !phone) { skip.noContact++; continue; }
-    if (iOk >= 0 && !/^(yes|true|1|subscribed)$/i.test(get(iOk))) { skip.noConsent++; continue; }
-    if (email && seen.has(email)) { skip.already++; continue; }
-    if (email) seen.add(email);
-    add.push(clean({ name: name || email || phone, email, phone }));
+    // Keep only the ways they agreed to be reached.
+    if (!yes(get(iOkEmail))) email = '';
+    if (!yes(get(iOkSms))) phone = email ? phone : '';
+    if (!email && !phone) { skip.noConsent++; continue; }
+    const d = digits(phone);
+    if ((email && seenEmail.has(email)) || (d.length >= 7 && seenPhone.has(d))) { skip.already++; continue; }
+    if (email) seenEmail.add(email);
+    if (d.length >= 7) seenPhone.add(d);
+    add.push(clean({ name: name || 'Name not given', email, phone }));
   }
   return { add, skip };
 }
@@ -154,17 +174,21 @@ function pasteStore(me) {
         h('p', h('strong', `Will add ${add.length} ${add.length === 1 ? 'person' : 'people'}.`)),
         h('ul.small.muted',
           h('li', `${skip.already} already on the list (same email)`),
-          h('li', `${skip.noConsent} did not agree to emails, so left out`),
+          h('li', `${skip.noConsent} did not agree to hear from us, so left out`),
           h('li', `${skip.noContact} had no email or phone`)),
         add.length ? h('button.primary.big.wide', { type: 'button', onclick: run }, `Add ${add.length}`) : null);
     };
+    let running = false;
     const run = async () => {
+      if (running) return;
+      running = true;
+      out.querySelectorAll('button').forEach(b => { b.disabled = true; b.textContent = 'Adding…'; });
       const d = today();
       let n = 0;
       for (const p of plan.add) {
         const rec = { ...p, source: 'store', consent: 'store-form', date: d, status: 'waiting', by: me };
-        const errs = await save(pathFor(p.name, `-${String(++n).padStart(3, '0')}`), rec, { message: `Waiting list: add ${p.name} from the store` });
-        if (errs.length) { toast(`Stopped at ${p.name}: ${errs[0]}`); return; }
+        const errs = await save(pathFor(`-${String(++n).padStart(3, '0')}`), rec, { message: 'Waiting list: add a person from the store' });
+        if (errs.length) { toast(`Stopped after ${n - 1}: ${errs[0]}`); return; }
       }
       close(); toast(`${n} added to the waiting list`);
     };

@@ -15,12 +15,15 @@
 <body>
 <p>Opening…</p>
 <script>
-addEventListener('message', function load(e) {
+// Only ever inside NVR HQ's sealed frame (an origin of "null"). Opened any
+// other way (by another website, or unsealed) it does nothing at all.
+if (self.origin === 'null' && window !== top) addEventListener('message', function load(e) {
   if (e.source !== parent || !e.data || e.data.t !== 'load') return;
   removeEventListener('message', load);
   document.open(); document.write(e.data.html); document.close();
 });
-parent.postMessage({ t: 'frame-ready' }, '*');
+if (self.origin === 'null' && window !== top) parent.postMessage({ t: 'frame-ready' }, '*');
+else document.querySelector('p').textContent = 'This page only works inside NVR HQ.';
 </script>
 </body>
 </html>

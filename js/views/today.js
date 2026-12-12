@@ -44,6 +44,7 @@ export function todayView(root, ctx) {
   const conflicts = S.queue.filter(o => o.conflict);
   const waiting = S.queue.filter(o => !o.conflict);
 
+  const show = v => v === undefined || v === null || v === '' ? '(empty)' : typeof v === 'object' ? JSON.stringify(v).slice(0, 120) : String(v);
   const section = (title, items, empty) => items.length ? [h('h2', title), h('div.list', ...items)] : (empty ? [h('h2', title), h('p.empty', empty)] : []);
 
   fill(root, 
@@ -53,7 +54,7 @@ export function todayView(root, ctx) {
 
     ...conflicts.map(op => h('div.banner.warn', { role: 'alert' },
       h('p', h('strong', 'Two changes clashed. '), `Someone else changed ${op.conflict.fields.map(f => f.field).join(', ')} in "${op.next.title || op.next.name || op.path}" while you did.`),
-      ...op.conflict.fields.map(f => h('p.small', `${f.field}: yours "${f.mine ?? '(empty)'}", theirs "${f.theirs ?? '(empty)'}"`)),
+      ...op.conflict.fields.map(f => h('p.small', `${f.field}: yours "${show(f.mine)}", theirs "${show(f.theirs)}"`)),
       h('p.small.muted', 'Your other changes to this record are kept either way.'),
       h('div.row', h('button.grow', { onclick: () => resolve(op.id, 'theirs') }, 'Use theirs here'), h('button.primary.grow', { onclick: () => resolve(op.id, 'mine') }, 'Keep mine here')))),
     waiting.some(o => o.error) ? h('div.banner.warn', h('p', 'A save could not be sent: ', waiting.find(o => o.error).error),
