@@ -214,3 +214,32 @@ button.main { display: block; min-height: 44px; padding: 0; border: 0; backgroun
 .toolbar strong { font-family: Unbounded, system-ui, sans-serif; font-size: 14px; white-space: nowrap; }
 .toolbar .small { margin-left: auto; text-align: right; font-size: 12px; line-height: 1.3; }
 .toolpane iframe { flex: 1; width: 100%; border: 0; background: #0b0b0c; }
+
+/* Library */
+.item .sub.snip { font-size: 13px; color: var(--white); opacity: .8; }
+.path { overflow-wrap: anywhere; }
+img.preview, video.preview { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; background: #000; }
+
+/* Scorecard */
+.missing { color: var(--muted); font-style: italic; }
+.weekpick { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.weekpick button { min-width: 48px; min-height: 48px; font-size: 24px; }
+.weekpick .weekname { flex: 1; text-align: center; }
+.targets { display: grid; gap: 10px; }
+.target { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.target-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.target-have { font-size: 22px; }
+.meter { height: 8px; background: var(--panel-2); border-radius: 4px; margin: 8px 0 6px; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--gold); border-radius: 4px; }
+dl.numbers dd { text-align: right; }
+.charts { display: grid; gap: 12px; }
+.chart { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.chart-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.chart-head .readout { font-weight: 400; }
+.bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; height: 96px; align-items: end; margin-top: 10px; border-bottom: 1px solid var(--line); }
+.bar { height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 3px; background: none; border: 0; min-height: 0; cursor: pointer; }
+.bar .fill { display: block; width: 100%; background: var(--gold); border-radius: 4px 4px 0 0; }
+.bar .gap { display: block; width: 100%; height: 22px; border: 1px dashed var(--muted); border-bottom: 0; border-radius: 4px 4px 0 0; color: var(--muted); font-size: 12px; line-height: 20px; text-align: center; }
+.bar:focus-visible { outline: 2px solid var(--white); }
+.bar-dates { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; font-size: 11px; color: var(--muted); text-align: center; margin: 4px 0 6px; white-space: nowrap; }
+.sheet h4 { margin: 18px 0 4px; color: var(--gold); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }

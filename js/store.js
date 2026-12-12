@@ -20,13 +20,13 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
-// design files (viewers) and the lab. Only WANT files are downloaded on sync;
-// the rest are fetched when opened.
-const TRACK = p => p.startsWith('data/') || p.startsWith('design/') || p === LAB_HTML;
+// design files (viewers), the lab, and the Library's documents and files.
+// Only WANT files are downloaded on sync; the rest are fetched when opened.
+const TRACK = p => p.startsWith('data/') || p.startsWith('design/') || p.startsWith('docs/') || p.startsWith('imports/') || p === LAB_HTML;
 // Lab records stay JSON, as the lab writes them; everything else is Markdown.
 const isJson = p => p.endsWith('.json');
 const serialize = (path, type, rec) => isJson(path) ? JSON.stringify(rec, null, 1) + '\n' : serializeRecord(type, rec);
@@ -125,6 +125,32 @@ export async function photoData(path) {
   return url;
 }
 
+// Any file from the brain (a drawing, a logo, a video), opened from the
+// Library. Downloaded only when asked, never kept on the phone.
+const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', txt: 'text/plain', json: 'text/plain', md: 'text/plain', zip: 'application/zip' };
+export async function fileUrl(path) {
+  const sha = S.paths[path];
+  if (!sha || sha === 'sent') throw new Error('This file is not in the brain any more. Sync and try again.');
+  try {
+    const b = await S.gh.blob(sha);
+    // Decoded a piece at a time, so a big file does not need a second
+    // full-size copy in memory while it is turned back into bytes.
+    const b64 = b.content.replace(/\n/g, '');
+    const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+    const bytes = new Uint8Array(b64.length / 4 * 3 - pad);
+    const STEP = 4 * 65536;
+    for (let i = 0, o = 0; i < b64.length; i += STEP) {
+      const part = atob(b64.slice(i, i + STEP));
+      for (let j = 0; j < part.length; j++) bytes[o++] = part.charCodeAt(j);
+    }
+    const ext = (path.split('.').pop() || '').toLowerCase();
+    return URL.createObjectURL(new Blob([bytes], { type: TYPES[ext] || 'application/octet-stream' }));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) await lockOut(e.message);
+    throw e;
+  }
+}
+
 // ---- documents from the brain (the guide, the lab, the viewers) -----------
 // Read fresh when there is signal; otherwise the copy saved on this phone.
 // A file whose version is known (from the last sync) is not downloaded again
@@ -137,7 +163,9 @@ export async function readDoc(path) {
   const savedText = async () => index[path] ? (await getSealed(S.key, 'doc:' + path).catch(() => null))?.text ?? index[path].text ?? null : null;
   if (sha && index[path]?.sha === sha) {
     const text = await savedText();
-    if (text != null) return { text, fresh: true };
+    // Same version as at the last sync. With no signal, still say it is the
+    // saved copy: a newer one may exist that this phone cannot see yet.
+    if (text != null) return { text, fresh: navigator.onLine !== false, at: index[path].at };
   }
   try {
     const text = sha ? decodeB64((await S.gh.blob(sha)).content) : (await S.gh.file(path)).text;
@@ -469,6 +497,7 @@ export function data() {
     waitlist: recs(/^data\/waitlist\/[^/]+\.md$/),
     drops: recs(/^data\/drops\/[^/]+\.md$/).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name)),
     briefings: recs(/^data\/briefings\/[^/]+\.md$/),
+    numbers: recs(/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/),
     products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),
     lab: { dyes: labRecs('dyes'), recipes: labRecs('recipes') },
     schedule: yamlFile('data/launch/schedule.yaml') || {},

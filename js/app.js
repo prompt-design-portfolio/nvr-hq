@@ -15,6 +15,8 @@ import { briefingsView } from './views/briefings.js';
 import { waitlistView } from './views/waitlist.js';
 import { dropsView } from './views/drops.js';
 import { labView, designsView, closeTool } from './views/lab.js';
+import { libraryView } from './views/library.js';
+import { scorecardView } from './views/scorecard.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -36,6 +38,7 @@ function render(opts = {}) {
   const main = h('main#app');
   const ctx = {
     me, ...(view[screen] || {}), ...params, ...opts,
+    remember: (patch) => { view[screen] = { ...(view[screen] || {}), ...patch }; },
     go: (patch) => { view[screen] = { ...(view[screen] || {}), ...patch }; render(); },
     redraw: (o) => { view[screen] = { ...(view[screen] || {}), q: ctx.q }; render(o); },
   };
@@ -53,8 +56,10 @@ function render(opts = {}) {
   else if (screen === 'drops') dropsView(main, ctx);
   else if (screen === 'lab') labView(main, ctx);
   else if (screen === 'designs') designsView(main, ctx);
+  else if (screen === 'scorecard') scorecardView(main, ctx);
+  else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
@@ -116,7 +121,8 @@ async function signedIn(session) {
   let lastHash = location.hash;
   store.onChange(() => {
     // Re-draw the current screen when data changes, unless a form is open.
-    if (!document.querySelector('.sheet')) render({ keepScroll: true });
+    // Not while someone is typing in a search box either: it would close the keyboard.
+    if (!document.querySelector('.sheet') && document.activeElement?.type !== 'search') render({ keepScroll: true });
   });
   window.addEventListener('hashchange', () => { if (location.hash !== lastHash) { lastHash = location.hash; render({ keepScroll: false }); } });
   render();
