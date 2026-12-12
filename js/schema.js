@@ -450,6 +450,7 @@ export const TYPES = {
     folder: 'data/system/runs',
     fields: {
       routine: { type: 'text', required: true, label: 'Routine' },
+      account: { type: 'enum', values: ['Corey', 'James'], label: 'Ran on whose Claude' },
       run: { type: 'text', required: true, label: 'Run' },
       phase: { type: 'enum', required: true, values: ['start', 'end'], label: 'Start or end' },
       started_at: { type: 'datetime', required: true, label: 'Started at' },
@@ -462,6 +463,7 @@ export const TYPES = {
       refused: { type: 'list', label: 'Refused (approval: reason)' },
       skipped: { type: 'list', label: 'Skipped, and why' },
       settings_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Settings check' },
+      gate_check: { type: 'enum', values: ['refused', 'sent', 'not-run'], label: 'Send gate probe' },
       full_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Full check' },
       muse_check: { type: 'enum', values: ['clear', 'warnings', 'not-run'], label: 'Muse check' },
       muse_warnings: { type: 'list', label: 'Muse check warnings (kinds)' },
@@ -471,7 +473,7 @@ export const TYPES = {
     },
     check(r) {
       const e = [];
-      const endOnly = ['finished_at', 'finished', 'captures_filed', 'approved_done', 'briefings_written', 'digests_sent', 'refused', 'skipped', 'settings_check', 'full_check', 'muse_check', 'muse_warnings', 'error'];
+      const endOnly = ['finished_at', 'finished', 'captures_filed', 'approved_done', 'briefings_written', 'digests_sent', 'refused', 'skipped', 'settings_check', 'gate_check', 'full_check', 'muse_check', 'muse_warnings', 'error'];
       if (r.phase === 'start') for (const k of endOnly) if (r[k] !== undefined) e.push(`a start record has no ${k}`);
       if (r.phase === 'end' && (r.finished === undefined || !r.finished_at)) e.push('an end record needs finished and finished_at');
       if (r.phase === 'end' && r.finished === false && !r.error) e.push('a run that did not finish needs an error in plain words');
@@ -510,6 +512,15 @@ export const TYPES = {
   },
   // Muse's three switches, one file (data/settings/muse.md). Off unless an
   // owner turns one on in the hub; each says who changed it and when.
+  // Which owner's Claude runs the scheduled routines (owners, 12 Dec 2026).
+  // Changed only from the hub (More, System status). tools/duty.mjs reads it.
+  duty: {
+    folder: 'data/settings',
+    fields: {
+      on_duty: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Routines run on' },
+      ...stamp,
+    },
+  },
   'muse-switches': {
     folder: 'data/settings',
     fields: {
@@ -872,6 +883,7 @@ export function typeForPath(path) {
   if (/^data\/social\/drafts\/[^/]+\.md$/.test(path)) return 'approval';
   if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
   if (/^data\/settings\/prospecting\.md$/.test(path)) return 'prospecting';
+  if (/^data\/settings\/routines\.md$/.test(path)) return 'duty';
   if (/^data\/system\/runs\/\d{4}-\d{2}-\d{2}-\d{4}-[a-z-]+-(start|end)\.md$/.test(path)) return 'run';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';

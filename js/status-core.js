@@ -114,6 +114,7 @@ function routineCard(r, all, sched, now) {
       ? `Last run: ${when(newest.at, now)}, finished: ${doneText(e)}.`
       : `Last run: ${when(newest.at, now)}, did not finish${e.error ? `: ${e.error}` : '.'}`);
     if (e.recorded_by && !/^routine/i.test(e.recorded_by)) lines.push(`(Recorded afterwards by the ${e.recorded_by}.)`);
+    if (e.account || newest.start?.account) lines.push(`Ran on ${e.account || newest.start.account}'s Claude.`);
   } else lines.push(now - newest.at > unfinished
     ? `Last run: started ${when(newest.at, now)} and did not finish.`
     : `Running now: started ${when(newest.at, now)}.`);
@@ -226,8 +227,11 @@ function gateCard(b, ends, sched, now) {
   const digests = (b.digests || []).filter(d => d.date === today).length;
   const lines = [], card = { id: 'gate', title: 'Send gate and settings', colour: 'green', lines, next: null };
   lines.push(last ? `Settings check: ${last.settings_check === 'pass' ? 'passed' : 'FAILED'}, ${when(ms(last.finished_at || last.started_at), now)}.` : 'Settings check: none recorded yet.');
+  const probe = newestWith(ends, 'gate_check');
+  if (probe) lines.push(`Send gate probe: ${probe.gate_check === 'refused' ? 'refused as it should be' : probe.gate_check === 'sent' ? 'NOT refused' : 'not run'}, ${when(ms(probe.finished_at || probe.started_at), now)}.`);
   lines.push(`Outward actions today: ${outward} of ${DAILY_LIMIT}${digests ? ` (plus ${plural(digests, 'digest')}, which do not count)` : ''}.`);
-  if (last?.settings_check === 'fail') { card.colour = 'red'; card.next = 'Open claude.ai/code on the NVRBaits repository and run "npm run check" to see which block or gate setting is missing.'; }
+  if (probe?.gate_check === 'sent') { card.colour = 'red'; card.next = 'The send gate let a test email through: switch the NVR scheduled tasks off on claude.ai/code/routines and ask Claude Code to check the setup.'; }
+  else if (last?.settings_check === 'fail') { card.colour = 'red'; card.next = 'Open claude.ai/code on the NVRBaits repository and run "npm run check" to see which block or gate setting is missing.'; }
   else if (outward >= DAILY_LIMIT) { card.colour = 'amber'; card.next = 'Ten or more went out today. Check in Approvals that each one was meant to go; nothing else to do.'; }
   else if (!last) card.colour = 'grey';
   stale(card, last, sched, now, 'settings check');

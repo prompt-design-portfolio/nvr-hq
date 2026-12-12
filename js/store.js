@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting|routines)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -540,6 +540,7 @@ export function data() {
     settings: recs(/^data\/settings\/(corey|james)\.md$/),
     muse: recs(/^data\/settings\/muse\.md$/)[0] || null,
     prospecting: recs(/^data\/settings\/prospecting\.md$/)[0] || null,
+    duty: recs(/^data\/settings\/routines\.md$/)[0] || null,
     quotes: recs(/^data\/mfg\/quotes\/[^/]+\.md$/),
     samples: recs(/^data\/mfg\/samples\/[^/]+\.md$/),
     orders: recs(/^data\/mfg\/orders\/[^/]+\.md$/),
