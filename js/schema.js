@@ -58,7 +58,11 @@ export const WORKSTREAMS = {
   'pouring': 'Pouring and packing', 'customer-service': 'Customer service',
   'hub': 'NVR HQ', 'other': 'Other',
 };
-export const APPROVAL_KINDS = { contact: 'New contact', email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
+export const APPROVAL_KINDS = { contact: 'New contact', email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', content: 'Content plan or idea', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
+// Meta Muse, NVR's social media agent and secretary (owners, 12 Dec 2026).
+export const PLATFORMS = { instagram: 'Instagram', facebook: 'Facebook' };
+export const MUSE_SWITCHES = { reply_comments: 'Muse may reply to comments', reply_dms: 'Muse may reply to DMs', housekeeping: 'Muse may do account housekeeping (follow, like, hide spam comments)' };
+export const MUSE_ACTIVITY = { 'reply-comment': 'Replied to a comment', 'reply-dm': 'Replied to a DM', housekeeping: 'Account housekeeping' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
 export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
 export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
@@ -161,6 +165,8 @@ export const TYPES = {
       photo: { type: 'text', label: 'Photo' },
       status: { type: 'enum', required: true, values: ['new', 'filed'], label: 'Status' },
       filed_to: { type: 'list', label: 'Filed to' },
+      // Filed by Muse from what an owner said ("by" is the owner who said it).
+      via: { type: 'enum', values: ['Muse'], label: 'Filed by' },
       ...stamp,
     },
   },
@@ -224,6 +230,10 @@ export const TYPES = {
       // A proposed CRM contact (kind: contact), found by an agent. Approving it
       // in the hub adds it to the CRM straight away; nothing is sent.
       new_contact: { type: 'object', label: 'Proposed contact' },
+      // A social post (kind: post): the caption is the body, word for word.
+      platform: { type: 'enum', values: Object.keys(PLATFORMS), label: 'Platform' },
+      media: { type: 'list', label: 'Photo or video' },
+      post_at: { type: 'datetime', label: 'Post at' },
       sources: { type: 'list', required: true, label: 'Sources' },
       ...stamp,
     },
@@ -241,6 +251,11 @@ export const TYPES = {
         if (r.action_tool) e.push('a new contact is not an action');
       }
       if (r.new_contact && r.kind !== 'contact') e.push('new_contact belongs only on kind: contact');
+      if (r.kind === 'post') {
+        if (!r.platform) e.push('a post needs a platform (instagram or facebook)');
+        if (r.action_tool) e.push('a post is not an action: Muse posts it');
+        for (const m of r.media || []) if (!/^data\/(social|captures)\/[^\s]+\.(jpe?g|png|webp|heic|mp4|mov)$/i.test(String(m))) e.push(`media "${m}" must be a photo or video file in data/social/ or data/captures/`);
+      } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
       return e;
     },
   },
@@ -319,6 +334,78 @@ export const TYPES = {
       digest: { type: 'enum', required: true, values: ['on', 'off'], label: 'Morning digest' },
       ...stamp,
     },
+  },
+  // Muse's three switches, one file (data/settings/muse.md). Off unless an
+  // owner turns one on in the hub; each says who changed it and when.
+  'muse-switches': {
+    folder: 'data/settings',
+    fields: {
+      ...Object.fromEntries(Object.keys(MUSE_SWITCHES).flatMap(k => [
+        [k, { type: 'enum', required: true, values: ['on', 'off'], label: MUSE_SWITCHES[k] }],
+        [`${k}_by`, { type: 'enum', values: OWNERS, label: 'Changed by' }],
+        [`${k}_at`, { type: 'datetime', label: 'Changed at' }]])),
+      ...stamp,
+    },
+  },
+  // What Muse did on a post the owners approved: one file per post, written by Muse.
+  'social-result': {
+    folder: 'data/social/results',
+    fields: {
+      approval: { type: 'text', required: true, label: 'Approved item' },
+      platform: { type: 'enum', required: true, values: Object.keys(PLATFORMS), label: 'Platform' },
+      posted_at: { type: 'datetime', required: true, label: 'Posted at' },
+      link: { type: 'text', required: true, label: 'Link' },
+      caption: { type: 'text', required: true, label: 'Caption as posted' },
+      ...stamp,
+    },
+  },
+  // A post's figures on a day, from Muse, each figure with its source.
+  'social-figures': {
+    folder: 'data/social/figures',
+    fields: {
+      result: { type: 'text', required: true, label: 'Post (result file)' },
+      as_of: { type: 'date', required: true, label: 'As of' },
+      reach: { type: 'number', label: 'Reach' },
+      likes: { type: 'number', label: 'Likes' },
+      comments: { type: 'number', label: 'Comments' },
+      saves: { type: 'number', label: 'Saves' },
+      shares: { type: 'number', label: 'Shares' },
+      source: { type: 'text', required: true, label: 'Where the figures came from' },
+      ...stamp,
+    },
+  },
+  // One platform's figures for a week (Monday), from Muse, by Sunday 5 pm.
+  'social-week': {
+    folder: 'data/social/weekly',
+    fields: {
+      week: { type: 'date', required: true, label: 'Week (Monday)' },
+      platform: { type: 'enum', required: true, values: Object.keys(PLATFORMS), label: 'Platform' },
+      followers: { type: 'number', label: 'Followers at the end of the week' },
+      new_followers: { type: 'number', label: 'New followers' },
+      reach: { type: 'number', label: 'Accounts reached' },
+      profile_visits: { type: 'number', label: 'Profile visits' },
+      posts: { type: 'number', label: 'Posts published' },
+      best_post: { type: 'text', label: 'Best post (link)' },
+      source: { type: 'text', required: true, label: 'Where the figures came from' },
+      ...stamp,
+    },
+    check(r) { return r.week && new Date(r.week + 'T12:00:00Z').getUTCDay() !== 1 ? ['week must be a Monday'] : []; },
+  },
+  // One reply or housekeeping action Muse took, logged by Muse.
+  'social-activity': {
+    folder: 'data/social/activity',
+    fields: {
+      kind: { type: 'enum', required: true, values: Object.keys(MUSE_ACTIVITY), label: 'What' },
+      platform: { type: 'enum', required: true, values: Object.keys(PLATFORMS), label: 'Platform' },
+      at: { type: 'datetime', required: true, label: 'When' },
+      link: { type: 'text', label: 'Link' },
+      ...stamp,
+    },
+  },
+  // A meeting brief or note Muse wrote for the owners; the text is the body.
+  'social-note': {
+    folder: 'data/social/notes',
+    fields: { title: { type: 'text', required: true, label: 'Title' }, ...stamp },
   },
   // A copy of a morning digest as it was sent, written by the send gate.
   digest: {
@@ -579,6 +666,13 @@ export function typeForPath(path) {
   if (/^data\/tasks\/[^/]+\.md$/.test(path)) return 'task';
   if (/^data\/captures\/[^/]+\.md$/.test(path)) return 'capture';
   if (/^data\/approvals\/[^/]+\.md$/.test(path)) return 'approval';
+  if (/^data\/social\/drafts\/[^/]+\.md$/.test(path)) return 'approval';
+  if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
+  if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
+  if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';
+  if (/^data\/social\/weekly\/\d{4}-\d{2}-\d{2}-(instagram|facebook)\.md$/.test(path)) return 'social-week';
+  if (/^data\/social\/activity\/[^/]+\.md$/.test(path)) return 'social-activity';
+  if (/^data\/social\/notes\/[^/]+\.md$/.test(path)) return 'social-note';
   if (/^data\/products\/[^/]+\.md$/.test(path)) return 'product';
   if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';

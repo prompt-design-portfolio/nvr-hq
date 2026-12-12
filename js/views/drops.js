@@ -122,7 +122,8 @@ function announce(d) {
       if (!body) { err.textContent = 'Write the announcement first.'; return; }
       const rec = {
         title: `${d.name} announcement`, kind: kind.value,
-        to: kind.value === 'email' ? 'The waiting list' : 'Instagram and TikTok',
+        to: kind.value === 'email' ? 'The waiting list' : 'NVR Instagram',
+        ...(kind.value === 'post' ? { platform: 'instagram' } : {}),
         ...(kind.value === 'email' ? { subject: d.name } : {}),
         drafted_by: me, drafted_at: nowStamp(), for: 'Both', status: 'awaiting', drop: d.id,
         sources: [d.path], body,

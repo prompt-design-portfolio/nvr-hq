@@ -48,7 +48,7 @@ export function capturesView(root, ctx) {
       if (img) photoUrl(c.photo).then(u => { if (u) img.src = u; }).catch(() => {});
       return h('div.item', h('div.main',
         h('div.title', c.body || '(photo)'),
-        h('div.sub', `${c.by} · ${niceDate(c.at)} ${c.at.slice(11, 16)} · ${c.status === 'new' ? 'waiting to be filed' : 'filed' + (c.filed_to ? ' to ' + c.filed_to.join(', ') : '')}${c.pending ? ' · waiting to send' : ''}`),
+        h('div.sub', `${c.via === 'Muse' ? `Said by ${c.by}, filed by Muse` : c.by} · ${niceDate(c.at)} ${c.at.slice(11, 16)} · ${c.status === 'new' ? 'waiting to be filed' : 'filed' + (c.filed_to ? ' to ' + c.filed_to.join(', ') : '')}${c.pending ? ' · waiting to send' : ''}`),
         img));
     })) : h('p.empty', 'No captures yet.'));
 }

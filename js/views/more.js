@@ -17,6 +17,7 @@ export function moreView(root, ctx) {
       h('a.item', { href: '#/mfg' }, h('div.main', h('div.title', 'Manufacturing'), h('div.sub', 'Quotes as given, samples, orders and receiving'))),
       h('a.item', { href: '#/library' }, h('div.main', h('div.title', 'Library'), h('div.sub', 'Search plans, research, vendors, drawings, CAD and brand files'))),
       (n => h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Approvals'), h('div.sub', 'Drafts waiting for a yes or no')), n ? h('span.badge.gold', String(n)) : null))(data().approvals.filter(a => a.status === 'awaiting').length),
+      h('a.item', { href: '#/muse' }, h('div.main', h('div.title', 'Muse'), h('div.sub', 'Muse\'s switches and drafts waiting'))),
       h('a.item', { href: '#/briefings' }, h('div.main', h('div.title', 'Briefings'), h('div.sub', 'The Sunday briefing and other notes from the agents'))),
       h('a.item', { href: '#/waitlist' }, h('div.main', h('div.title', 'Waiting list'), h('div.sub', 'People waiting for baits, and store sign-ups'))),
       h('a.item', { href: '#/drops' }, h('div.main', h('div.title', 'Drops'), h('div.sub', 'Limited releases, early access and announcements'))),

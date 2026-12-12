@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -502,11 +502,13 @@ export function data() {
   model = {
     tasks, contacts,
     captures: recs(/^data\/captures\/[^/]+\.md$/),
-    approvals: recs(/^data\/approvals\/[^/]+\.md$/),
+    approvals: recs(/^data\/(approvals|social\/drafts)\/[^/]+\.md$/),
+    socialResults: recs(/^data\/social\/results\/[^/]+\.md$/),
     waitlist: recs(/^data\/waitlist\/[^/]+\.md$/),
     drops: recs(/^data\/drops\/[^/]+\.md$/).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name)),
     briefings: recs(/^data\/briefings\/[^/]+\.md$/),
     settings: recs(/^data\/settings\/(corey|james)\.md$/),
+    muse: recs(/^data\/settings\/muse\.md$/)[0] || null,
     quotes: recs(/^data\/mfg\/quotes\/[^/]+\.md$/),
     samples: recs(/^data\/mfg\/samples\/[^/]+\.md$/),
     orders: recs(/^data\/mfg\/orders\/[^/]+\.md$/),
