@@ -58,6 +58,10 @@ export class GitHub {
     const r = await this.req('GET', `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(this.cfg.branch)}`);
     return { sha: r.sha, text: fromB64(r.content) };
   }
+  // Removes one file as one commit, only if it is still the version we saw.
+  del(path, { sha, message }) {
+    return this.req('DELETE', `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, { message, sha, branch: this.cfg.branch });
+  }
   // Writes one file as one commit. sha is the version we started from; GitHub
   // refuses the write (409) if the file has changed since, so nothing is
   // silently overwritten. A new file is written with no sha.

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- A sealed room for the Pour Recipe Lab and the 3D viewers. The hub opens
+     this page in a sandboxed frame with no access to the hub's storage, token
+     or network, then hands it the tool's page. The tool can only ask the hub,
+     by message, to read or save lab records and photos. It cannot reach the
+     internet: everything it needs is passed in. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVR HQ tool</title>
+<style>html,body{margin:0;background:#0b0b0c;color:#fff;font:15px system-ui,sans-serif}p{padding:24px}</style>
+</head>
+<body>
+<p>Opening…</p>
+<script>
+addEventListener('message', function load(e) {
+  if (e.source !== parent || !e.data || e.data.t !== 'load') return;
+  removeEventListener('message', load);
+  document.open(); document.write(e.data.html); document.close();
+});
+parent.postMessage({ t: 'frame-ready' }, '*');
+</script>
+</body>
+</html>

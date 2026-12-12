@@ -20,7 +20,18 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+// The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
+export const LAB_HTML = 'imports/pourlab/index.html';
+// Files whose version the phone keeps track of: every record and photo, the
+// design files (viewers) and the lab. Only WANT files are downloaded on sync;
+// the rest are fetched when opened.
+const TRACK = p => p.startsWith('data/') || p.startsWith('design/') || p === LAB_HTML;
+// Lab records stay JSON, as the lab writes them; everything else is Markdown.
+const isJson = p => p.endsWith('.json');
+const serialize = (path, type, rec) => isJson(path) ? JSON.stringify(rec, null, 1) + '\n' : serializeRecord(type, rec);
+const parseAt = (path, text) => isJson(path) ? JSON.parse(text) : parseRecord(text);
+const photosOf = op => op.photos || (op.photo ? [op.photo] : []);
 
 const S = {
   key: null, gh: null, me: null, login: null,
@@ -44,7 +55,7 @@ export async function start({ key, token, me, login }) {
 }
 const persistCache = () => putSealed(S.key, 'cache', { files: S.files, paths: S.paths, syncedAt: S.syncedAt });
 const persistQueue = () => putSealed(S.key, 'queue', S.queue);
-const pendingPaths = () => new Set(S.queue.flatMap(op => [op.path, op.photo?.path].filter(Boolean)));
+const pendingPaths = () => new Set(S.queue.flatMap(op => [op.path, ...photosOf(op).map(p => p.path)].filter(Boolean)));
 
 // ---- reading -----------------------------------------------------------
 let again = false;
@@ -57,7 +68,7 @@ export async function sync() {
     const t = await S.gh.tree();
     const pending = pendingPaths();
     const paths = {};
-    for (const e of t.tree) if (e.type === 'blob' && e.path.startsWith('data/')) paths[e.path] = e.sha;
+    for (const e of t.tree) if (e.type === 'blob' && TRACK(e.path)) paths[e.path] = e.sha;
     const need = Object.keys(paths).filter(p => WANT.test(p) && !pending.has(p) && S.files[p]?.sha !== paths[p]);
     const got = {};
     for (let i = 0; i < need.length; i += 8) {
@@ -87,28 +98,56 @@ const decodeB64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/
 const photoCache = new Map();
 export async function photoUrl(path) {
   if (photoCache.has(path)) return photoCache.get(path);
-  const op = S.queue.find(o => o.photo?.path === path);
-  if (op) return `data:image/jpeg;base64,${op.photo.b64}`;
+  const mine = S.queue.flatMap(photosOf).find(p => p.path === path);
+  if (mine) return `data:image/jpeg;base64,${mine.b64}`;
   const sha = S.paths[path];
-  if (!sha) return null;
+  if (!sha || sha === 'sent') return null;
   const b = await S.gh.blob(sha);
   const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(b.content.replace(/\n/g, '')), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
   photoCache.set(path, url);
   return url;
 }
 
-// ---- documents from the brain (the user guide) ----------------------------
+// A photo as a data: address, for the lab and viewers' sealed frame (which
+// cannot read this app's own blob: addresses).
+const dataCache = new Map();
+export async function photoData(path) {
+  if (dataCache.has(path)) return dataCache.get(path);
+  const mine = S.queue.flatMap(photosOf).find(p => p.path === path);
+  if (mine) return `data:image/jpeg;base64,${mine.b64}`;
+  const sha = S.paths[path];
+  if (!sha || sha === 'sent') return null;
+  const b = await S.gh.blob(sha);
+  const type = /\.png$/i.test(path) ? 'image/png' : /\.webp$/i.test(path) ? 'image/webp' : 'image/jpeg';
+  const url = `data:${type};base64,${b.content.replace(/\n/g, '')}`;
+  dataCache.set(path, url);
+  return url;
+}
+
+// ---- documents from the brain (the guide, the lab, the viewers) -----------
 // Read fresh when there is signal; otherwise the copy saved on this phone.
+// A file whose version is known (from the last sync) is not downloaded again
+// while that version is unchanged. Large files (the viewers are up to 2.4 MB)
+// come through GitHub's blob API, which has no 1 MB limit.
+// Each document is saved scrambled under its own name; 'docs' lists them.
 export async function readDoc(path) {
-  const saved = (await getSealed(S.key, 'docs').catch(() => null)) || {};
+  const index = (await getSealed(S.key, 'docs').catch(() => null)) || {};
+  const sha = S.paths[path] || null;
+  const savedText = async () => index[path] ? (await getSealed(S.key, 'doc:' + path).catch(() => null))?.text ?? index[path].text ?? null : null;
+  if (sha && index[path]?.sha === sha) {
+    const text = await savedText();
+    if (text != null) return { text, fresh: true };
+  }
   try {
-    const { text } = await S.gh.file(path);
-    saved[path] = { text, at: nowStamp() };
-    await putSealed(S.key, 'docs', saved);
+    const text = sha ? decodeB64((await S.gh.blob(sha)).content) : (await S.gh.file(path)).text;
+    await putSealed(S.key, 'doc:' + path, { text });
+    index[path] = { sha, at: nowStamp() };
+    await putSealed(S.key, 'docs', index);
     return { text, fresh: true };
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { await lockOut(e.message); throw e; }
-    if (saved[path]) return { text: saved[path].text, fresh: false, at: saved[path].at };
+    const text = await savedText();
+    if (text != null) return { text, fresh: false, at: index[path].at };
     throw e;
   }
 }
@@ -116,11 +155,12 @@ export async function readDoc(path) {
 // ---- saving ------------------------------------------------------------
 // rec: the full new record. base: the record as it was when the owner opened
 // it (null for a new file). Returns problems if the record breaks the rules.
-export async function save(path, rec, { base = null, message, photo = null } = {}) {
-  const type = typeForPath(path);
+export async function save(path, rec, { base = null, message, photo = null, photos = null } = {}) {
+  const type = isJson(path) ? null : typeForPath(path);
   const full = { ...rec, updated_by: S.me, updated_at: nowStamp() };
   const { body, ...fields } = full;
-  const errs = validate(type, fields);
+  photos = photos || (photo ? [photo] : []);
+  const errs = isJson(path) ? labCheck(path, full, photos) : validate(type, fields);
   if (errs.length) return errs;
   const inFlight = S.queue.find(o => o.path === path && o.sending);
   const op = {
@@ -130,18 +170,62 @@ export async function save(path, rec, { base = null, message, photo = null } = {
     baseSha: base && !inFlight ? S.files[path]?.sha || null : null,
     lazySha: !!(base && inFlight),
     message: `${message || 'Update ' + path} (${S.me}, NVR HQ)`,
-    photo, at: nowStamp(), tries: 0,
+    photos, at: nowStamp(), tries: 0,
   };
   // If this record is already waiting to send (and not being sent this
   // moment), fold the new change into it.
   const waiting = S.queue.find(o => o.path === path && !o.conflict && !o.sending);
-  if (waiting) { waiting.next = full; waiting.message = op.message; }
+  if (waiting) {
+    if (waiting.kind === 'delete') return ['This was just deleted; wait for it to send.'];
+    waiting.next = full; waiting.message = op.message;
+    if (photos.length) waiting.photos = [...photosOf(waiting), ...photos], delete waiting.photo;
+  }
   else S.queue.push(op);
-  S.files[path] = { sha: S.files[path]?.sha || null, text: serializeRecord(type, full), pending: true };
-  if (photo) S.paths[photo.path] = null;
+  S.files[path] = { sha: S.files[path]?.sha || null, text: serialize(path, type, full), pending: true };
+  for (const p of photos) S.paths[p.path] = null;
   await persistQueue();
   changed();
   flush();
+  return [];
+}
+
+// Lab records: the checks the lab and tools/validate.mjs rely on.
+function labCheck(path, r, photos) {
+  const e = [];
+  const id = path.split('/').pop().replace(/\.json$/, '');
+  if (!/^data\/lab\/(dyes|recipes)\/[a-z0-9][a-z0-9-]*\.json$/.test(path)) e.push('the lab can only save dyes and recipes');
+  if (r.id !== id) e.push('the record id must match its file name');
+  if (!String(r.name || '').trim()) e.push('give it a name');
+  if (path.includes('/dyes/') && !/^#[0-9a-f]{6}$/i.test(r.hex || '')) e.push('a dye needs a colour like #2a2a2c');
+  if (path.includes('/recipes/')) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) e.push('a recipe needs a date');
+    const mine = new Set(photos.map(p => p.path));
+    for (const p of r.photos || []) {
+      const full = 'data/lab/' + (p.src || '');
+      if (!p.src || !/^photos\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(p.src) || !(full in S.paths || mine.has(full))) e.push(`photo ${p.src || '(no file)'} is missing`);
+    }
+  }
+  return e;
+}
+
+// Deletes one file. Only the lab deletes (a dye or a recipe the owner removes
+// there); it waits in the queue like a save. If someone changed the file since
+// this phone last saw it, it is not deleted.
+export async function remove(path, { message } = {}) {
+  const queued = S.queue.find(o => o.path === path && !o.sending);
+  if (queued && !queued.base && !S.files[path]?.sha) {
+    // Never sent: just forget it.
+    S.queue = S.queue.filter(o => o !== queued);
+    delete S.files[path];
+    await persistQueue(); changed(); return [];
+  }
+  if (queued) S.queue = S.queue.filter(o => o !== queued);
+  const f = S.files[path];
+  if (!f?.sha) return ['That file is not in the brain.'];
+  S.queue.push({ id: crypto.randomUUID(), kind: 'delete', path, baseSha: f.sha, baseText: f.text,
+    next: { title: path.split('/').pop() }, message: `${message || 'Delete ' + path} (${S.me}, NVR HQ)`, at: nowStamp(), tries: 0 });
+  delete S.files[path];
+  await persistQueue(); changed(); flush();
   return [];
 }
 
@@ -181,7 +265,10 @@ async function lockOut(message) {
   S.authError = message;
   S.files = {}; S.paths = {}; S.syncedAt = null;
   await persistCache();
+  const index = (await getSealed(S.key, 'docs').catch(() => null)) || {};
+  for (const p of Object.keys(index)) await putSealed(S.key, 'doc:' + p, null);
   await putSealed(S.key, 'docs', {});
+  dataCache.clear();
   changed();
 }
 export async function replaceToken(token) {
@@ -206,13 +293,15 @@ function tidy(type, rec) {
 }
 
 async function send(op) {
-  if (op.photo && !op.photoSent) {
-    try { await S.gh.put(op.photo.path, { b64: op.photo.b64, message: `Photo for ${op.path} (${S.me}, NVR HQ)` }); }
+  if (op.kind === 'delete') return sendDelete(op);
+  for (const p of photosOf(op)) {
+    if (p.sent || (op.photo === p && op.photoSent)) continue;
+    try { await S.gh.put(p.path, { b64: p.b64, message: `Photo for ${op.path} (${S.me}, NVR HQ)` }); }
     catch (e) { if (!(e instanceof ApiError && e.status === 422)) throw e; } // already there from an earlier try
-    op.photoSent = true; await persistQueue();
+    p.sent = true; await persistQueue();
   }
   if (op.lazySha) { op.baseSha = S.files[op.path]?.sha || null; op.lazySha = false; }
-  const text = serializeRecord(op.type, op.next);
+  const text = serialize(op.path, op.type, op.next);
   try {
     const r = await S.gh.put(op.path, { text, sha: op.baseSha || undefined, message: op.message });
     done(op, r.content.sha, text);
@@ -225,21 +314,48 @@ async function send(op) {
     // Someone saved this record since we read it, or (for a new file) a file
     // of the same name already exists. Never rename; combine or ask.
     if (!op.base) op.base = {};
-    const theirs = parseRecord(remote.text);
+    const theirs = parseAt(op.path, remote.text);
     const { merged, clashes } = merge(op.base, op.next, theirs);
     if (clashes.length) {
       op.conflict = { fields: clashes, theirs, theirsSha: remote.sha };
       return;
     }
     op.next = tidy(op.type, merged); op.base = theirs; op.baseSha = remote.sha;
-    const t2 = serializeRecord(op.type, merged);
+    const t2 = serialize(op.path, op.type, merged);
     const r = await S.gh.put(op.path, { text: t2, sha: remote.sha, message: op.message + ' [combined with a change made at the same time]' });
     done(op, r.content.sha, t2);
   }
 }
+async function sendDelete(op) {
+  try {
+    await S.gh.del(op.path, { sha: op.baseSha, message: op.message });
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    if (e.status === 404) { /* already gone */ }
+    else if ([409, 422].includes(e.status)) {
+      const remote = await S.gh.file(op.path).catch(x => { if (x instanceof ApiError && x.status === 404) return null; throw x; });
+      if (remote && remote.text !== op.baseText) {
+        // Someone changed it since: keep their version, do not delete.
+        S.files[op.path] = { sha: remote.sha, text: remote.text };
+        S.paths[op.path] = remote.sha;
+        S.queue = S.queue.filter(o => o !== op);
+        return;
+      }
+      if (remote) await S.gh.del(op.path, { sha: remote.sha, message: op.message });
+    } else throw e;
+  }
+  delete S.files[op.path]; delete S.paths[op.path];
+  S.queue = S.queue.filter(o => o !== op);
+}
 function done(op, sha, text) {
   S.files[op.path] = { sha, text };
-  if (op.photo) { S.paths[op.photo.path] = 'sent'; }
+  // A photo just sent is known by name only until the next sync; keep the
+  // phone's own copy to show it meanwhile.
+  for (const p of photosOf(op)) {
+    S.paths[p.path] = 'sent';
+    const url = `data:image/jpeg;base64,${p.b64}`;
+    dataCache.set(p.path, url); photoCache.set(p.path, url);
+  }
   S.paths[op.path] = sha;
   S.queue = S.queue.filter(o => o !== op);
 }
@@ -255,17 +371,17 @@ export async function resolve(opId, keep) {
     const strip = r => { const { updated_by, updated_at, ...x } = r; return JSON.stringify(Object.entries(x).filter(([, v]) => v !== undefined && v !== '').sort()); };
     if (strip(merged) === strip(theirs)) {
       S.queue = S.queue.filter(o => o !== op);
-      S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, theirs) };
+      S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, theirs) };
     } else {
       op.next = tidy(op.type, { ...merged, updated_by: S.me, updated_at: nowStamp() });
       op.base = theirs; op.baseSha = theirsSha; op.conflict = null;
-      S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, op.next), pending: true };
+      S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, op.next), pending: true };
     }
   } else {
     const { merged } = merge(op.base, op.next, theirs); // clashing fields keep mine
     op.next = tidy(op.type, { ...merged, updated_by: S.me, updated_at: nowStamp() });
     op.base = theirs; op.baseSha = theirsSha; op.conflict = null;
-    S.files[op.path] = { sha: theirsSha, text: serializeRecord(op.type, op.next), pending: true };
+    S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, op.next), pending: true };
   }
   await persistQueue(); await persistCache(); changed();
   flush();
@@ -284,6 +400,9 @@ export function data() {
   const recs = (re) => Object.entries(S.files).filter(([p]) => re.test(p)).map(([p, f]) => {
     try { return { path: p, id: p.split('/').slice(-1)[0].replace(/\.md$/, ''), ...parseRecord(f.text), pending: !!f.pending }; }
     catch { return null; }
+  }).filter(Boolean);
+  const labRecs = kind => Object.entries(S.files).filter(([p]) => p.startsWith(`data/lab/${kind}/`) && p.endsWith('.json')).map(([p, f]) => {
+    try { return { ...JSON.parse(f.text), id: p.split('/').pop().replace(/\.json$/, ''), path: p, pending: !!f.pending }; } catch { return null; }
   }).filter(Boolean);
   const yamlFile = p => { try { return S.files[p] ? parseYaml(S.files[p].text) : null; } catch { return null; } };
 
@@ -312,6 +431,7 @@ export function data() {
     waitlist: recs(/^data\/waitlist\/[^/]+\.md$/),
     drops: recs(/^data\/drops\/[^/]+\.md$/).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name)),
     products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),
+    lab: { dyes: labRecs('dyes'), recipes: labRecs('recipes') },
     schedule: yamlFile('data/launch/schedule.yaml') || {},
     team: yamlFile('data/team.yaml') || {},
     me: S.me,

@@ -13,6 +13,7 @@ import { guideView } from './views/guide.js';
 import { approvalsView } from './views/approvals.js';
 import { waitlistView } from './views/waitlist.js';
 import { dropsView } from './views/drops.js';
+import { labView, designsView, closeTool } from './views/lab.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -29,6 +30,8 @@ function parseHash() {
 function render(opts = {}) {
   const { parts, params } = parseHash();
   const screen = parts[0];
+  // The lab and viewers sit in their own layer; leaving them closes it.
+  if (!(screen === 'lab' || (screen === 'designs' && params.open))) closeTool();
   const main = h('main#app');
   const ctx = {
     me, ...(view[screen] || {}), ...params, ...opts,
@@ -46,6 +49,8 @@ function render(opts = {}) {
   else if (screen === 'approvals') approvalsView(main, ctx);
   else if (screen === 'waitlist') waitlistView(main, ctx);
   else if (screen === 'drops') dropsView(main, ctx);
+  else if (screen === 'lab') labView(main, ctx);
+  else if (screen === 'designs') designsView(main, ctx);
   else todayView(main, ctx);
   const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'waitlist', 'drops', 'lab', 'designs'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
