@@ -1,5 +1,5 @@
 // Tasks: one owner, one date, one status. Ticking the circle marks it done.
-import { h, fill, icon, toast, sheet, chipGroup, today, addDays, sundayOf, mondayOf, niceDate, plainDate, nowStamp, fileStamp } from '../util.js';
+import { h, fill, icon, toast, sheet, chipGroup, today, addDays, sundayOf, mondayOf, niceDate, plainDate, nowStamp, fileStamp, capped } from '../util.js';
 import { data, save } from '../store.js';
 import { TASK_OWNERS, WORKSTREAMS, TASK_STATUS, slugify } from '../schema.js';
 
@@ -144,7 +144,7 @@ export function tasksView(root, ctx) {
     h('div.scroll-x', { role: 'group', 'aria-label': 'Whose tasks' }, ...filters.map(f => h('button.chip', { 'aria-pressed': String(f === who), onclick: () => ctx.go({ filter: f }) }, f === ctx.me ? `Mine (${f})` : f)),
       h('button.chip', { 'aria-pressed': String(!!showDone), onclick: () => ctx.go({ showDone: !showDone }) }, 'Show done')),
     ...groups.filter(([, items]) => items.length).map(([name, items]) => [
-      h('h2', `${name} · ${items.length}`), h('div.list', ...items.map(x => taskRow(x, { showOwner: who !== ctx.me, takeAs: ctx.me })))]),
+      h('h2', `${name} · ${items.length}`), h('div.list', ...capped(`tasks:${name}`, items.map(x => taskRow(x, { showOwner: who !== ctx.me, takeAs: ctx.me }))))]),
     open.length ? null : h('p.empty', 'Nothing open here.'),
     who !== 'Unassigned' && who !== 'All' ? (n => n ? h('button.wide', { style: 'margin-top:18px', onclick: () => ctx.go({ filter: 'Unassigned' }) }, `${n} task${n > 1 ? 's have' : ' has'} no owner yet: take yours`) : null)(d.tasks.filter(x => x.status !== 'done' && x.owner === 'Unassigned').length) : null,
   );

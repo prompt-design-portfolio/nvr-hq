@@ -5,27 +5,41 @@ import { CONFIG } from '../github.js';
 import { wipe } from '../vault.js';
 import { VERSION } from '../version.js';
 
+// More, grouped like the departments of a company (Corey, 12 Dec 2026).
+const awaiting = () => (n => n ? h('span.badge.gold', String(n)) : null)(data().approvals.filter(a => a.status === 'awaiting').length);
+const DEPARTMENTS = [
+  ["Owners' office", [
+    ['#/approvals', 'Approvals', 'Drafts waiting for a yes or no', awaiting],
+    ['#/briefings', 'Briefings', 'The Sunday briefing and other notes from the agents'],
+    ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"]]],
+  ['Sales', [
+    ['#/samples', 'Samples out', 'Who holds samples, how long, and their feedback'],
+    ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups']]],
+  ['Marketing', [
+    ['#/muse', 'Muse', "Muse's switches and drafts waiting"],
+    ['#/drops', 'Drops', 'Limited releases, early access and announcements']]],
+  ['Finance', [
+    ['#/money', 'Money', 'Expenses, money in, the 50/50 split, CSV for the accountant'],
+    ['#/products', 'Price and colours', 'Set the price and launch colours for each size']]],
+  ['Operations and manufacturing', [
+    ['#/mfg', 'Manufacturing', 'Quotes as given, samples, orders and receiving'],
+    ['#/stock', 'Stock', 'Pouring, packing, stock on hand and on order, cost per pack']]],
+  ['Product development', [
+    ['#/lab', 'Pour Recipe Lab', 'Dye shelf, colour mixer, pour log with photos'],
+    ['#/designs', '3D viewers', 'Bait and mold, V5.4 first, older versions kept']]],
+  ['Records and admin', [
+    ['#/library', 'Library', 'Search plans, research, vendors, drawings, CAD and brand files'],
+    ['#/captures', 'Captures', 'Notes and photos waiting to be filed'],
+    ['#/guide', 'User guide', 'How to use every feature']]],
+];
+
 export function moreView(root, ctx) {
   const S = state();
   const waiting = S.queue.length;
   fill(root, 
     h('div.topbar', h('h1', 'More')),
-    h('div.list',
-      h('a.item', { href: '#/scorecard' }, h('div.main', h('div.title', 'Scorecard'), h('div.sub', 'This week against the launch targets; enter the week\'s numbers'))),
-      h('a.item', { href: '#/money' }, h('div.main', h('div.title', 'Money'), h('div.sub', 'Expenses, money in, the 50/50 split, CSV for the accountant'))),
-      h('a.item', { href: '#/stock' }, h('div.main', h('div.title', 'Stock'), h('div.sub', 'Pouring, packing, stock on hand and on order, cost per pack'))),
-      h('a.item', { href: '#/mfg' }, h('div.main', h('div.title', 'Manufacturing'), h('div.sub', 'Quotes as given, samples, orders and receiving'))),
-      h('a.item', { href: '#/library' }, h('div.main', h('div.title', 'Library'), h('div.sub', 'Search plans, research, vendors, drawings, CAD and brand files'))),
-      (n => h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Approvals'), h('div.sub', 'Drafts waiting for a yes or no')), n ? h('span.badge.gold', String(n)) : null))(data().approvals.filter(a => a.status === 'awaiting').length),
-      h('a.item', { href: '#/muse' }, h('div.main', h('div.title', 'Muse'), h('div.sub', 'Muse\'s switches and drafts waiting'))),
-      h('a.item', { href: '#/briefings' }, h('div.main', h('div.title', 'Briefings'), h('div.sub', 'The Sunday briefing and other notes from the agents'))),
-      h('a.item', { href: '#/waitlist' }, h('div.main', h('div.title', 'Waiting list'), h('div.sub', 'People waiting for baits, and store sign-ups'))),
-      h('a.item', { href: '#/drops' }, h('div.main', h('div.title', 'Drops'), h('div.sub', 'Limited releases, early access and announcements'))),
-      h('a.item', { href: '#/lab' }, h('div.main', h('div.title', 'Pour Recipe Lab'), h('div.sub', 'Dye shelf, colour mixer, pour log with photos'))),
-      h('a.item', { href: '#/designs' }, h('div.main', h('div.title', '3D viewers'), h('div.sub', 'Bait and mold, V5.4 first, older versions kept'))),
-      h('a.item', { href: '#/guide' }, h('div.main', h('div.title', 'User guide'), h('div.sub', 'How to use every feature'))),
-      h('a.item', { href: '#/captures' }, h('div.main', h('div.title', 'Captures'), h('div.sub', 'Notes and photos waiting to be filed'))),
-      h('a.item', { href: '#/products' }, h('div.main', h('div.title', 'Price and colours'), h('div.sub', 'Set the price and launch colours for each size')))),
+    ...DEPARTMENTS.map(([dept, links]) => [h('h2', dept), h('div.list', { 'data-dept': dept },
+      ...links.map(([href, title, sub, badge]) => h('a.item', { href }, h('div.main', h('div.title', title), h('div.sub', sub)), badge ? badge() : null)))]),
     digestCard(S.me, ctx),
     h('h2', 'This phone'),
     h('dl.kv.card',

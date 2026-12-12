@@ -12,7 +12,7 @@
 // an approval exactly. An approved post goes on Muse's ready list
 // (data/social/ready-to-post.md) at the next run and Meta Muse posts it
 // (owners, 12 Dec 2026). Store changes and spending are done by hand.
-import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp } from '../util.js';
+import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp, capped } from '../util.js';
 import { data, save, photoUrl } from '../store.js';
 import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, PLATFORMS, validate } from '../schema.js';
 import { uniqueContactId } from './crm.js';
@@ -101,7 +101,7 @@ export function approvalsView(root, ctx) {
       h('button.chip', { 'aria-pressed': String(show === 'waiting'), onclick: () => ctx.go({ show: 'waiting' }) }, `Waiting ${waiting.length}`),
       h('button.chip', { 'aria-pressed': String(show === 'decided'), onclick: () => ctx.go({ show: 'decided' }) }, `Decided ${decided.length}`)),
     h('div', { style: 'height:14px' }),
-    list.length ? h('div.list', ...list.map(approvalRow))
+    list.length ? h('div.list', ...capped('approvals', list.map(approvalRow)))
       : h('p.empty', show === 'waiting' ? 'Nothing is waiting for a decision.' : 'No decisions yet.'));
 }
 

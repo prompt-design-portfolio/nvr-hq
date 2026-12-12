@@ -1,6 +1,6 @@
 // Today: what this owner should do now, drawn from tasks, the launch plan,
 // CRM next steps and anything waiting for approval.
-import { h, fill, icon, today, addDays, daysBetween, niceDate, longDate, sundayOf } from '../util.js';
+import { h, fill, icon, today, addDays, daysBetween, niceDate, longDate, sundayOf, capped } from '../util.js';
 import { data, state, resolve, discard } from '../store.js';
 import { taskRow, forPerson, newTask } from './tasks.js';
 import { logVisit, contactRow } from './crm.js';
@@ -56,7 +56,7 @@ export function todayView(root, ctx) {
   const waiting = S.queue.filter(o => !o.conflict);
 
   const show = v => v === undefined || v === null || v === '' ? '(empty)' : typeof v === 'object' ? JSON.stringify(v).slice(0, 120) : String(v);
-  const section = (title, items, empty) => items.length ? [h('h2', title), h('div.list', ...items)] : (empty ? [h('h2', title), h('p.empty', empty)] : []);
+  const section = (title, items, empty) => items.length ? [h('h2', title), h('div.list', ...capped(`today:${title.split(' · ')[0]}`, items))] : (empty ? [h('h2', title), h('p.empty', empty)] : []);
 
   fill(root, 
     h('div.topbar', h('div', { style: 'flex:1' }, h('h1', 'Today'), h('div.small.muted', longDate(t))),

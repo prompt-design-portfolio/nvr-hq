@@ -1,6 +1,17 @@
 // Small helpers shared by every screen.
 
 // h('div.card', {onclick}, 'text', child) builds an element.
+// Long lists show the first 10 and a "Show N more" row (Corey, 12 Dec 2026).
+// Once opened, a list stays open until the app is closed.
+const shownAll = new Set();
+export function capped(key, items, max = 10) {
+  items = items.flat(Infinity).filter(Boolean);
+  if (items.length <= max || shownAll.has(key)) return items;
+  const more = h('button.item.show-more', { type: 'button', 'data-show-more': key, onclick: () => { shownAll.add(key); more.replaceWith(...items.slice(max)); } },
+    h('div.main', h('div.title', `Show ${items.length - max} more`)));
+  return [...items.slice(0, max), more];
+}
+
 export function h(tag, attrs, ...kids) {
   const [nameId, ...classes] = tag.split('.');
   const [name, id] = nameId.split('#');

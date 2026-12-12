@@ -1,7 +1,7 @@
 // CRM: shops, guides, manufacturers, packaging vendors, customers.
 // A contact's stage and next step come from its latest logged visit, so
 // logging a visit only ever adds a new file and can never clash.
-import { h, fill, icon, toast, sheet, chipGroup, today, addDays, niceDate, fileStamp } from '../util.js';
+import { h, fill, icon, toast, sheet, chipGroup, today, addDays, niceDate, fileStamp, capped } from '../util.js';
 import { data, save, state } from '../store.js';
 import { CONTACT_TYPES, STAGES, STAGE_LABELS, LOG_KINDS, OUTCOMES, OWNERS, slugify } from '../schema.js';
 import { newTask } from './tasks.js';
@@ -46,7 +46,7 @@ export function crmView(root, ctx) {
     type !== 'all' ? h('div.scroll-x', { style: 'margin-top:8px', role: 'group', 'aria-label': 'Stage' },
       ...STAGES[type].map(s => h('button.chip', { 'aria-pressed': String(stage === s), onclick: () => ctx.go({ stage: stage === s ? null : s }) }, `${STAGE_LABELS[s]} ${stageCounts[s] || 0}`))) : null,
     h('div', { style: 'height:14px' }),
-    list.length ? h('div.list', ...list.map(c => contactRow(c, ctx))) :
+    list.length ? h('div.list', ...capped('crm', list.map(c => contactRow(c, ctx)))) :
       h('p.empty', d.contacts.some(c => c.type === type) || type === 'all' ? 'No contacts match.' : `No ${CONTACT_TYPES[type].toLowerCase()} contacts yet. Add the first with + Contact or Log a visit.`),
   );
   if (ctx.keepFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
