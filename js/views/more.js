@@ -30,6 +30,8 @@ const DEPARTMENTS = [
   ['Records and admin', [
     ['#/library', 'Library', 'Search plans, research, vendors, drawings, CAD and brand files'],
     ['#/captures', 'Captures', 'Notes and photos waiting to be filed'],
+    ['#/news', "What's new", 'What changed in the latest update, and where to start'],
+    ['#/tour', 'Take the tour', 'A one-minute, skippable tour of the app'],
     ['#/guide', 'User guide', 'How to use every feature']]],
 ];
 

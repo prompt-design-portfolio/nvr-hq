@@ -146,6 +146,6 @@ export function tasksView(root, ctx) {
     ...groups.filter(([, items]) => items.length).map(([name, items]) => [
       h('h2', `${name} · ${items.length}`), h('div.list', ...capped(`tasks:${name}`, items.map(x => taskRow(x, { showOwner: who !== ctx.me, takeAs: ctx.me }))))]),
     open.length ? null : h('p.empty', 'Nothing open here.'),
-    who !== 'Unassigned' && who !== 'All' ? (n => n ? h('button.wide', { style: 'margin-top:18px', onclick: () => ctx.go({ filter: 'Unassigned' }) }, `${n} task${n > 1 ? 's have' : ' has'} no owner yet: take yours`) : null)(d.tasks.filter(x => x.status !== 'done' && x.owner === 'Unassigned').length) : null,
+    who !== 'Unassigned' && who !== 'All' ? (n => n ? h('button.wide', { style: 'margin-top:18px', 'data-unowned': '', onclick: () => ctx.go({ filter: 'Unassigned' }) }, `${n} task${n > 1 ? 's have' : ' has'} no owner yet: take yours`) : null)(d.tasks.filter(x => x.status !== 'done' && x.owner === 'Unassigned').length) : null,
   );
 }
