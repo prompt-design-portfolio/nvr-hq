@@ -14,6 +14,7 @@
 // (owners, 12 Dec 2026). Store changes and spending are done by hand.
 import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp, capped } from '../util.js';
 import { data, save, state, onChange, photoUrl } from '../store.js';
+import { openFeedback } from './feedback.js';
 import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, PLATFORMS, validate } from '../schema.js';
 import { uniqueContactId } from './crm.js';
 
@@ -230,7 +231,8 @@ export function openApproval(a) {
         h('h2', a.kind === 'email' ? 'The email' : a.kind === 'post' ? 'The caption' : a.action_tool || nc ? 'Note from the agent' : 'The draft'),
         h('div.card.note', { 'data-draft': '' }, a.body || '(empty)'),
         (a.sources || []).length ? [h('h2', 'Where the facts came from'), h('ul.small.muted', { 'data-sources': '' }, ...a.sources.map(s => h('li', ...linked(s))))] : null,
-        h('div.sheet-actions', actions || h('button.wide', { type: 'button', onclick: close }, 'Close')));
+        h('div.sheet-actions', actions || h('button.wide', { type: 'button', onclick: close }, 'Close')),
+        h('button.ghost.wide', { type: 'button', 'data-draft-feedback': '', onclick: () => { close(); openFeedback({ record: a.path, screen: 'approvals' }); } }, icon('note'), 'Feedback on this draft'));
     };
 
     const approve = () => {

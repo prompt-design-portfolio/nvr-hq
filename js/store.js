@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -42,6 +42,10 @@ const S = {
   version: 0,
 };
 const listeners = new Set();
+// Saves that clashed with someone else's change, for the improvement loop.
+const problemListeners = new Set();
+export const onProblem = fn => { problemListeners.add(fn); return () => problemListeners.delete(fn); };
+const problem = p => problemListeners.forEach(fn => { try { fn(p); } catch {} });
 export const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 function changed() { S.version++; model = null; listeners.forEach(fn => fn()); }
 export const state = () => S;
@@ -388,12 +392,26 @@ async function send(op) {
     if ((op.mustMatch || []).some(k => !sameField(theirs[k], op.base[k]))) {
       op.stuck = true; op.error = 'Not saved. ' + STALE;
       S.files[op.path] = { sha: remote.sha, text: remote.text };
+      problem({ what: 'clash', record: op.path });
       return;
     }
     const { merged, clashes } = merge(op.base, op.next, theirs);
     if (clashes.length) {
       op.conflict = { fields: clashes, theirs, theirsSha: remote.sha };
+      problem({ what: 'clash', record: op.path });
       return;
+    }
+    // The combined record must still be valid (for example, a decision may
+    // not land on an item that has since become one for the owners to
+    // discuss). If not, stop and ask, as for a change that moved on.
+    if (op.type && !isJson(op.path)) {
+      const { body, ...fields } = merged;
+      if (validate(op.type, fields).length) {
+        op.stuck = true; op.error = 'Not saved. ' + STALE;
+        S.files[op.path] = { sha: remote.sha, text: remote.text };
+        problem({ what: 'clash', record: op.path });
+        return;
+      }
     }
     op.next = tidy(op.type, merged); op.base = theirs; op.baseSha = remote.sha;
     const t2 = serialize(op.path, op.type, merged);
@@ -457,6 +475,14 @@ export async function resolve(opId, keep) {
     op.next = tidy(op.type, { ...merged, updated_by: S.me, updated_at: nowStamp() });
     op.base = theirs; op.baseSha = theirsSha; op.conflict = null;
     S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, op.next), pending: true };
+  }
+  // A combined record must still be valid; if not, stop and ask.
+  if (S.queue.includes(op) && op.type && !isJson(op.path)) {
+    const { body, ...fields } = op.next;
+    if (validate(op.type, fields).length) {
+      op.stuck = true; op.error = 'Not saved. ' + STALE;
+      S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, theirs) };
+    }
   }
   await persistQueue(); await persistCache(); changed();
   flush();
@@ -530,6 +556,10 @@ export function data() {
     system: yamlFile('data/system/schedule.yaml'),
     runs: recs(/^data\/system\/runs\/[^/]+\.md$/),
     digests: recs(/^data\/digests\/[^/]+\.md$/),
+    feedback: recs(/^data\/feedback\/[^/]+\.md$/),
+    appErrors: recs(/^data\/system\/errors\/[^/]+\.md$/),
+    proposals: recs(/^data\/improvements\/proposals\/[^/]+\.md$/),
+    reviews: recs(/^data\/improvements\/reviews\/[^/]+\.md$/),
     me: S.me,
   };
   return model;

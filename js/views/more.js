@@ -12,7 +12,8 @@ const DEPARTMENTS = [
     ['#/approvals', 'Approvals', 'Drafts waiting for a yes or no', awaiting],
     ['#/briefings', 'Briefings', 'The Sunday briefing and other notes from the agents'],
     ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"],
-    ['#/status', 'System status', 'Whether the routines, digest, send gate and Muse are working']]],
+    ['#/status', 'System status', 'Whether the routines, digest, send gate and Muse are working'],
+    ['#/improve', 'Improvements', 'Weekly proposals to make NVR HQ better, the build list, and your feedback', () => (n => n ? h('span.badge.gold', String(n)) : null)((data().proposals || []).filter(p => p.status === 'proposed' && p.vetted_at && !p.discuss).length)]]],
   ['Sales', [
     ['#/samples', 'Samples out', 'Who holds samples, how long, and their feedback'],
     ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],

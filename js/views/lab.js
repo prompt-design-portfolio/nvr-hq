@@ -12,6 +12,7 @@
 import { h, fill, icon, fileStamp, today } from '../util.js';
 import { data, state, save, remove, readDoc, photoData, onChange, LAB_HTML } from '../store.js';
 import { slugify } from '../schema.js';
+import { openFeedback } from './feedback.js';
 
 export const VIEWERS = [
   { group: 'Current: V5.4', items: [['Swimbait V5.4', 'design/viewers/current/swimbait_v54_viewer.html'], ['Mold V5.4', 'design/viewers/current/mold_v54_viewer.html']] },
@@ -161,7 +162,8 @@ function openTool({ key, title, path, back, lab, note = '' }) {
   const iframe = h('iframe', { src: 'frame.html', title, sandbox: 'allow-scripts allow-forms allow-modals allow-downloads', allow: 'fullscreen' });
   const status = h('span.small.muted', { role: 'status' }, 'Opening…');
   const el = h('div.toolpane', { 'data-tool': key },
-    h('div.toolbar', h('a.btn.ghost.back', { href: back, 'aria-label': 'Back' }, icon('back')), h('strong', title), status),
+    h('div.toolbar', h('a.btn.ghost.back', { href: back, 'aria-label': 'Back' }, icon('back')), h('strong', title), status,
+      h('button.ghost.small', { type: 'button', 'data-feedback': '', 'aria-label': 'Send feedback about this screen', onclick: () => openFeedback({ screen: key === 'lab' ? 'lab' : 'designs' }) }, 'Feedback')),
     iframe);
   document.body.append(el);
   const subs = new Set(), sent = {}, uploads = new Map();

@@ -45,7 +45,7 @@ p { margin: 0 0 10px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ---------- layout ---------- */
-#app { max-width: 720px; margin: 0 auto; padding: calc(12px + var(--safe-t)) 16px calc(var(--nav-h) + 28px + var(--safe-b)); }
+#app { max-width: 720px; margin: 0 auto; padding: calc(12px + var(--safe-t)) 16px calc(var(--nav-h) + 84px + var(--safe-b)); }
 .topbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; min-height: var(--tap); }
 .topbar h1 { flex: 1; }
 .topbar .back { margin-left: -10px; }
@@ -345,3 +345,15 @@ dl.kv.figs dd { margin: 0; font-weight: 700; grid-row: 2; }
 dl.kv.figs dd.muted { font-weight: 400; font-size: 12px; color: var(--muted); }
 .foot-thumb { width: 72px; flex: none; }
 .foot-thumb img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+
+/* ---------- Feedback button and Improvements (owners, 12 Dec 2026) ---------- */
+.feedback-fab {
+  position: fixed; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 10px); z-index: 19;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border-radius: 22px; border: 1px solid var(--line); background: rgba(11, 11, 12, 0.92);
+  color: var(--white); font: inherit; font-size: 14px;
+}
+.feedback-fab svg { width: 18px; height: 18px; }
+.proposal .evidence { margin: 6px 0 0; padding-left: 18px; }
+.proposal .evidence li { font-size: 14px; word-break: break-word; }
+.proposal dl.kv { margin-top: 8px; }

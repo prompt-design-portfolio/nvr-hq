@@ -70,6 +70,26 @@ export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrot
 export const WAIT_STATUS = { waiting: 'Waiting', told: 'Told about a drop', bought: 'Bought', removed: 'Asked to be removed' };
 export const DROP_STATUS = { planned: 'Planned', announced: 'Announced', early: 'Early access open', live: 'Live', 'sold-out': 'Sold out', cancelled: 'Cancelled' };
 export const BRIEFING_KINDS = { sunday: 'Sunday briefing', daily: 'Daily check', reminder: 'Reminder', plan: 'Plan', other: 'Other' };
+// The self-improvement loop (owners, 12 Dec 2026): feedback from the app,
+// weekly proposals, a build list. Nothing changes until an owner approves
+// and Corey starts a build.
+export const FEEDBACK_KINDS = { wrong: 'This was wrong', harder: 'This is harder than it should be', idea: 'Idea' };
+export const PROPOSAL_KINDS = { app: 'The app', qol: 'Quality of life', agent: 'An agent\'s instructions', playbook: 'A playbook note', routine: 'A routine (always for the owners to discuss)' };
+export const PROPOSAL_STATUS = { proposed: 'Waiting for a decision', later: 'Left for later', approved: 'On the build list', rejected: 'Rejected', closed: 'Discussed and closed', built: 'Built', undone: 'Undone', held: 'Held back' };
+export const SIZES_OF_WORK = { small: 'Small', medium: 'Medium', large: 'Large' };
+export const RESULTS = { helped: 'Helped', 'no-difference': 'No difference', worse: 'Made it worse', unknown: 'Can\'t tell yet' };
+// What a proposal may be measured by: each is worked out by
+// tools/signals.mjs from the files, over the four weeks before a date.
+export const MEASURES = {
+  edited: { label: 'Share of an agent\'s drafts the owners edited before approving', of: 'agent', better: 'lower', unit: '%' },
+  rejected: { label: 'Share of an agent\'s drafts the owners rejected', of: 'agent', better: 'lower', unit: '%' },
+  wait: { label: 'Median hours a draft waited for a decision', of: 'agent or all', better: 'lower', unit: 'hours' },
+  feedback: { label: 'Feedback sent about a screen', of: 'screen or all', better: 'lower', unit: '' },
+  errors: { label: 'Errors on a screen', of: 'screen or all', better: 'lower', unit: '' },
+  clashes: { label: 'Saves that clashed', of: 'all', better: 'lower', unit: '' },
+  'failed-runs': { label: 'Routine runs that failed or did not finish', of: 'routine or all', better: 'lower', unit: '' },
+  'stage-moves': { label: 'Contacts that moved stage', of: 'all', better: 'higher', unit: '' },
+};
 export const TASK_STATUS = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', done: 'Done' };
 
 // Money, manufacturing and stock (Corey, 11 Dec 2026). Amounts are dollars
@@ -98,6 +118,93 @@ const stamp = {
 };
 
 export const TYPES = {
+  // A note an owner sent from the app's Feedback button.
+  feedback: {
+    folder: 'data/feedback',
+    fields: {
+      kind: { type: 'enum', required: true, values: Object.keys(FEEDBACK_KINDS), label: 'Kind' },
+      by: { type: 'enum', required: true, values: OWNERS, label: 'By' },
+      at: { type: 'datetime', required: true, label: 'At' },
+      screen: { type: 'text', required: true, label: 'Screen' },
+      record: { type: 'text', label: 'Record' },
+      version: { type: 'text', required: true, label: 'App version' },
+      ...stamp,
+    },
+    check(r) { return r.record && !/^data\/[^\s]+$/.test(r.record) ? ['record must be a path in data/'] : []; },
+  },
+  // A screen that failed, or a save that clashed, noted by a phone.
+  'app-error': {
+    folder: 'data/system/errors',
+    fields: {
+      what: { type: 'enum', required: true, values: ['error', 'clash'], label: 'What' },
+      by: { type: 'enum', required: true, values: OWNERS, label: 'Phone' },
+      at: { type: 'datetime', required: true, label: 'At' },
+      screen: { type: 'text', required: true, label: 'Screen' },
+      version: { type: 'text', required: true, label: 'App version' },
+      error: { type: 'text', label: 'Error' },
+      record: { type: 'text', label: 'Record' },
+      ...stamp,
+    },
+  },
+  // One improvement the planner proposed from a week's signals.
+  proposal: {
+    folder: 'data/improvements/proposals',
+    fields: {
+      title: { type: 'text', required: true, label: 'Change' },
+      week: { type: 'date', required: true, label: 'Week (Monday)' },
+      rank: { type: 'count', required: true, label: 'Rank' },
+      topic: { type: 'text', required: true, label: 'Topic' },
+      kind: { type: 'enum', required: true, values: Object.keys(PROPOSAL_KINDS), label: 'Kind' },
+      discuss: { type: 'bool', label: 'For the owners to discuss' },
+      evidence: { type: 'list', required: true, label: 'Evidence' },
+      from_feedback: { type: 'list', label: 'From feedback' },
+      occurrences: { type: 'count', required: true, label: 'Times it happened' },
+      size: { type: 'enum', required: true, values: Object.keys(SIZES_OF_WORK), label: 'Size' },
+      risk: { type: 'text', required: true, label: 'What could go wrong' },
+      measure: { type: 'enum', required: true, values: Object.keys(MEASURES), label: 'Measure' },
+      measure_of: { type: 'text', required: true, label: 'Measured for' },
+      measure_now: { type: 'text', required: true, label: 'Its value today' },
+      returning: { type: 'text', label: 'Raised again because' },
+      undoes: { type: 'text', label: 'Undoes' },
+      status: { type: 'enum', required: true, values: Object.keys(PROPOSAL_STATUS), label: 'Status' },
+      held_reason: { type: 'text', label: 'Why it was held back' },
+      decided_by: { type: 'enum', values: OWNERS, label: 'Decided by' },
+      decided_at: { type: 'datetime', label: 'Decided at' },
+      reason: { type: 'text', label: 'Reason' },
+      built_at: { type: 'datetime', label: 'Built at' },
+      measure_before: { type: 'text', label: 'Measure before the build' },
+      check_due: { type: 'date', label: 'Result check due' },
+      measure_after: { type: 'text', label: 'Measure four weeks later' },
+      result: { type: 'enum', values: Object.keys(RESULTS), label: 'Result' },
+      vetted_at: { type: 'datetime', label: 'Checked against the rules at' },
+      build_base: { type: 'text', label: 'Commit the build started from' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      if (r.discuss && ['approved', 'built'].includes(r.status)) e.push('an item for the owners to discuss never goes on the build list');
+      if (['approved', 'built', 'later'].includes(r.status) && !r.vetted_at) e.push('only a proposal checked against the rules can be decided');
+      if (r.week && new Date(`${r.week}T12:00:00Z`).getUTCDay() !== 1) e.push('week must be a Monday');
+      if (r.status === 'rejected' && !r.reason) e.push('a rejection needs a reason');
+      if (r.status === 'closed' && !(r.discuss && r.reason)) e.push('only an item to discuss is closed, with what you decided');
+      if (['approved', 'rejected', 'later', 'closed'].includes(r.status) && !(r.decided_by && r.decided_at)) e.push('a decision needs decided_by and decided_at');
+      if (r.status === 'held' && !r.held_reason) e.push('held needs held_reason');
+      if (r.status === 'built' && !(r.built_at && r.measure_before && r.check_due)) e.push('built needs built_at, measure_before and check_due');
+      if (r.result && !r.measure_after) e.push('a result needs measure_after');
+      return e;
+    },
+  },
+  // The week's signals, gathered by tools/signals.mjs.
+  review: {
+    folder: 'data/improvements/reviews',
+    fields: {
+      week: { type: 'date', required: true, label: 'Week (Monday)' },
+      gathered_at: { type: 'datetime', required: true, label: 'Gathered at' },
+      feedback: { type: 'list', label: 'Feedback read' },
+      left_out: { type: 'list', label: 'Feedback left out (not from the app)' },
+      ...stamp,
+    },
+  },
   contact: {
     folder: 'data/crm',
     fields: {
@@ -787,6 +894,10 @@ export function typeForPath(path) {
   if (/^data\/stock\/pours\/[^/]+\.md$/.test(path)) return 'pour';
   if (/^data\/stock\/packing\/[^/]+\.md$/.test(path)) return 'packing';
   if (/^data\/stock\/out\/[^/]+\.md$/.test(path)) return 'stockout';
+  if (/^data\/feedback\/[^/]+\.md$/.test(path)) return 'feedback';
+  if (/^data\/system\/errors\/[^/]+\.md$/.test(path)) return 'app-error';
+  if (/^data\/improvements\/proposals\/[^/]+\.md$/.test(path)) return 'proposal';
+  if (/^data\/improvements\/reviews\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'review';
   if (/^data\/digests\/\d{4}-\d{2}-\d{2}-(corey|james)\.md$/.test(path)) return 'digest';
   return null;
 }
