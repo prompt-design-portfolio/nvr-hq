@@ -5,6 +5,7 @@ import { h, fill, icon, toast, sheet, chipGroup, today, addDays, niceDate, fileS
 import { data, save, state } from '../store.js';
 import { CONTACT_TYPES, STAGES, STAGE_LABELS, LOG_KINDS, OUTCOMES, OWNERS, slugify } from '../schema.js';
 import { newTask } from './tasks.js';
+import { samplesOut } from '../crm-core.js';
 
 const strip = c => { const { path, id, pending, history, currentStage, nextStep, nextDate, nextOwner, lastContact, ...rec } = c; return rec; };
 const TYPE_SHORT = { 'tackle-shop': 'Shops', 'guide': 'Guides', 'manufacturer': 'Makers', 'packaging-vendor': 'Packaging', 'media': 'Media', 'customer': 'Customers', 'club': 'Clubs', 'other': 'Other' };
@@ -36,7 +37,8 @@ export function crmView(root, ctx) {
     oninput: e => { ctx.q = e.target.value; ctx.redraw({ keepFocus: true }); } });
   fill(root, 
     h('div.topbar', h('h1', 'CRM'), h('button.primary', { onclick: () => contactForm(ctx.me) }, icon('plus'), 'Contact')),
-    h('button.primary.big.wide', { onclick: () => logVisit(ctx.me), style: 'margin-bottom:14px' }, icon('visit'), 'Log a visit'),
+    h('button.primary.big.wide', { onclick: () => logVisit(ctx.me), style: 'margin-bottom:10px' }, icon('visit'), 'Log a visit'),
+    h('a.btn.wide', { href: '#/samples', style: 'margin-bottom:14px', 'data-samples-link': '' }, `Samples out · ${new Set(samplesOut(d.contacts, d.stockout, today()).map(r => r.contact)).size}`),
     search,
     h('div.scroll-x', { style: 'margin-top:12px', role: 'group', 'aria-label': 'Contact type' },
       h('button.chip', { 'aria-pressed': String(type === 'all'), onclick: () => ctx.go({ type: null, stage: null }) }, `All ${d.contacts.length}`),
@@ -74,6 +76,7 @@ export function contactView(root, ctx, id) {
     h('div.card', h('div.small.muted', 'Next step'),
       c.nextStep ? h('div', h('strong' + (late ? '.late' : ''), c.nextStep), h('div.small' + (late ? '.late' : '.muted'), c.nextDate ? `${late ? 'Late · ' : ''}${niceDate(c.nextDate, true)} · ${c.nextOwner}` : c.nextOwner))
         : h('div.muted', 'None set')),
+    h('a.btn.big.wide', { href: `#/crm/${c.id}/brief`, style: 'margin-top:12px', 'data-brief-link': '' }, 'Brief me'),
     h('div.row', { style: 'margin-top:12px' },
       h('button.primary.big.grow', { onclick: () => logVisit(ctx.me, c) }, icon('visit'), 'Log a visit'),
       h('button.big', { onclick: () => newTask(ctx.me, { contact: c.id, title: '', owner: c.owner }), 'aria-label': 'Add a task for this contact' }, icon('plus'), 'Task')),

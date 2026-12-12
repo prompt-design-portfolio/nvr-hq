@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { setupScreen, unlockScreen } from './views/gate.js';
 import { todayView } from './views/today.js';
 import { crmView, contactView, logVisit } from './views/crm.js';
+import { briefView, samplesView } from './views/brief.js';
 import { tasksView, newTask } from './views/tasks.js';
 import { capture, capturesView } from './views/capture.js';
 import { moreView } from './views/more.js';
@@ -47,7 +48,9 @@ function render(opts = {}) {
     redraw: (o) => { view[screen] = { ...(view[screen] || {}), q: ctx.q }; render(o); },
   };
   if (screen === 'today') todayView(main, ctx);
+  else if (screen === 'crm' && parts[1] && parts[2] === 'brief') briefView(main, ctx, parts[1]);
   else if (screen === 'crm' && parts[1]) contactView(main, ctx, parts[1]);
+  else if (screen === 'samples') samplesView(main, ctx);
   else if (screen === 'crm') crmView(main, ctx);
   else if (screen === 'tasks') tasksView(main, ctx);
   else if (screen === 'captures') capturesView(main, ctx);
@@ -67,7 +70,7 @@ function render(opts = {}) {
   else if (screen === 'muse') museView(main, ctx);
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
