@@ -7,6 +7,7 @@ import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
+import { latestSunday, briefingRow } from './briefings.js';
 import { openDrop } from './drops.js';
 
 export function todayView(root, ctx) {
@@ -71,6 +72,7 @@ export function todayView(root, ctx) {
       h('button', { onclick: () => capture(ctx.me) }, icon('note'), 'Capture'),
       h('button', { onclick: () => newTask(ctx.me) }, icon('plus'), 'Task')),
 
+    ...((b => b ? section('Sunday briefing', [briefingRow(b)]) : [])(latestSunday(t))),
     ...(approvals.length ? section(`Waiting for your yes or no · ${approvals.length}`, approvals.map(approvalRow)) : []),
     ...section('Late', [...late.map(x => taskRow(x, { showOwner: false })), ...crmLate.map(c => contactRow(c, ctx, true))]),
     ...section('Today', [...due.map(x => taskRow(x, { showOwner: false })), ...crmToday.map(c => contactRow(c, ctx, true))],

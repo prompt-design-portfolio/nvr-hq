@@ -64,6 +64,7 @@ export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On t
 export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
 export const WAIT_STATUS = { waiting: 'Waiting', told: 'Told about a drop', bought: 'Bought', removed: 'Asked to be removed' };
 export const DROP_STATUS = { planned: 'Planned', announced: 'Announced', early: 'Early access open', live: 'Live', 'sold-out': 'Sold out', cancelled: 'Cancelled' };
+export const BRIEFING_KINDS = { sunday: 'Sunday briefing', daily: 'Daily check', reminder: 'Reminder', plan: 'Plan', other: 'Other' };
 export const TASK_STATUS = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', done: 'Done' };
 
 const stamp = {
@@ -225,6 +226,50 @@ export const TYPES = {
       return r.email || r.phone || r.instagram ? [] : ['a person needs an email, phone or Instagram so we can reach them'];
     },
   },
+  // The week's figures that only a person or an outside system knows (the
+  // store, social accounts, ad spend, pouring hours). One file per launch-plan
+  // week; an empty field means missing, never zero.
+  numbers: {
+    folder: 'data/scorecard',
+    fields: {
+      week: { type: 'date', required: true, label: 'Week (Monday)' },
+      packs_store: { type: 'number', label: 'Packs sold on the store' },
+      packs_shops: { type: 'number', label: 'Packs sold to shops' },
+      revenue: { type: 'number', label: 'Revenue ($)' },
+      orders: { type: 'number', label: 'Store orders' },
+      visitors: { type: 'number', label: 'Store visitors' },
+      followers_instagram: { type: 'number', label: 'New Instagram followers' },
+      followers_tiktok: { type: 'number', label: 'New TikTok followers' },
+      best_post: { type: 'text', label: 'Best post' },
+      ad_spend: { type: 'number', label: 'Ad spend ($)' },
+      ad_sales: { type: 'number', label: 'Sales from ads ($)' },
+      faulty_reports: { type: 'number', label: 'Faulty-bait reports' },
+      faulty_cause: { type: 'text', label: 'Cause of faulty baits' },
+      pouring_hours: { type: 'number', label: 'Hours spent pouring' },
+      stock: { type: 'list', label: 'Stock on hand by colour and size' },
+      source: { type: 'text', required: true, label: 'Where these figures came from' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      if (r.week && new Date(r.week + 'T12:00:00Z').getUTCDay() !== 1) e.push('week must be a Monday');
+      for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && (v < 0 || !isFinite(v))) e.push(`${k} cannot be below 0`);
+      return e;
+    },
+  },
+  // A briefing an agent wrote for the owners: the Sunday briefing, a plan, a
+  // reminder. The text is the body. Agents only add these; owners read them.
+  briefing: {
+    folder: 'data/briefings',
+    fields: {
+      title: { type: 'text', required: true, label: 'Title' },
+      kind: { type: 'enum', required: true, values: Object.keys(BRIEFING_KINDS), label: 'Kind' },
+      week: { type: 'date', label: 'Week (Monday)' },
+      written_by: { type: 'text', required: true, label: 'Written by' },
+      sources: { type: 'list', required: true, label: 'Sources' },
+      ...stamp,
+    },
+  },
   // One limited drop: a colour released on a date, with early access for the
   // waiting list first.
   drop: {
@@ -301,6 +346,8 @@ export function typeForPath(path) {
   if (/^data\/products\/[^/]+\.md$/.test(path)) return 'product';
   if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';
+  if (/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'numbers';
+  if (/^data\/briefings\/[^/]+\.md$/.test(path)) return 'briefing';
   return null;
 }
 

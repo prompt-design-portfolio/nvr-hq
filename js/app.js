@@ -11,6 +11,7 @@ import { moreView } from './views/more.js';
 import { productsView } from './views/products.js';
 import { guideView } from './views/guide.js';
 import { approvalsView } from './views/approvals.js';
+import { briefingsView } from './views/briefings.js';
 import { waitlistView } from './views/waitlist.js';
 import { dropsView } from './views/drops.js';
 import { labView, designsView, closeTool } from './views/lab.js';
@@ -47,12 +48,13 @@ function render(opts = {}) {
   else if (screen === 'products') productsView(main, ctx);
   else if (screen === 'guide') guideView(main, ctx);
   else if (screen === 'approvals') approvalsView(main, ctx);
+  else if (screen === 'briefings') briefingsView(main, ctx, parts[1]);
   else if (screen === 'waitlist') waitlistView(main, ctx);
   else if (screen === 'drops') dropsView(main, ctx);
   else if (screen === 'lab') labView(main, ctx);
   else if (screen === 'designs') designsView(main, ctx);
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'waitlist', 'drops', 'lab', 'designs'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
@@ -60,7 +62,18 @@ function render(opts = {}) {
   const S = store.state();
   // GitHub refused this phone's token: the phone's copy of the brain is
   // already gone. Show nothing but the way back in.
-  if (S.authError) { closeTool(); root.replaceChildren(tokenScreen(S)); return; }
+  if (S.authError) {
+    closeTool();
+    // Redrawing must not empty a token the owner has already pasted, nor
+    // undo a check in progress.
+    const old = root.querySelector('#newtoken');
+    const busy = root.querySelector('#newtoken ~ button.primary')?.disabled;
+    if (old && busy) return;
+    const screen = tokenScreen(S);
+    if (old?.value) screen.querySelector('#newtoken').value = old.value;
+    root.replaceChildren(screen);
+    return;
+  }
   const scrollY = opts.keepScroll === false ? 0 : window.scrollY;
   root.replaceChildren(main, nav);
   if (opts.keepFocus || opts.keepScroll !== false) window.scrollTo(0, scrollY);
