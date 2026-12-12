@@ -5,7 +5,7 @@
 import { h, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, photoPicker } from '../util.js';
 import { data, save, photoUrl, freePath } from '../store.js';
 import { ORDER_KINDS, ORDER_STATUS, SIZES, UNITS } from '../schema.js';
-import { cents, dollars, moneyText, nextOrderNumber, receivedLines, lineName, isOpen } from '../mfg-core.js';
+import { cents, dollars, moneyText, priceText, priceShow, nextOrderNumber, receivedLines, lineName, isOpen } from '../mfg-core.js';
 import { editEntry } from './money.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
@@ -75,9 +75,10 @@ function linesEditor(lines, kindNow) {
         if (!/^\d+$/.test(q) || Number(q) < 1) return [null, 'Each line needs a whole-number quantity.'];
         if (kind === 'production' && (!l.size || !l.colour)) return [null, 'Each production line needs a size and a colour.'];
         if (kind === 'packaging' && !l.item) return [null, 'Each packaging line needs an item.'];
-        const m = moneyText(p);
-        if (m === null) return [null, `"${p}" is not an amount. Write it like 0.12.`];
-        out.push(clean({ ...l, qty: Number(q), unit: r.unit.value, unit_price: m, per: m ? r.per.value || r.unit.value : '' }));
+        const m = priceText(p);
+        if (m === null) return [null, `"${p}" is not a price. Write it like 0.185 (up to four decimals).`];
+        if (m && !r.per.value) return [null, 'Say what each price is per: bait, pack or item.'];
+        out.push(clean({ ...l, qty: Number(q), unit: r.unit.value, unit_price: m, per: m ? r.per.value : '' }));
       }
       return [out, null];
     },
@@ -121,7 +122,13 @@ export function editOrder(o, preset = {}) {
     lines = linesEditor(o?.lines, () => kind.value);
     const tooling = h('input', { inputmode: 'decimal', value: o?.tooling || '', 'aria-label': 'Tooling or mold cost ($)' });
     const ready = h('input', { type: 'checkbox', checked: !!o?.retail_ready });
-    const prodOnly = h('div', h('label', 'Tooling or mold cost on this order ($)'), tooling, h('label.check', ready, ' Arrives packed, ready to sell'));
+    const noTool = h('input', { type: 'checkbox', checked: !!o?.no_tooling });
+    const fip = h('input', { type: 'checkbox', checked: !!o?.freight_in_price });
+    const prodOnly = h('div', h('label', 'Tooling or mold cost on this order ($)'), tooling,
+      h('label.check', noTool, ' No tooling on this order'),
+      h('label.check', fip, ' Freight is in the agreed price'),
+      h('label.check', ready, ' Arrives packed, ready to sell'),
+      h('p.small.muted', 'Tick these only when it was agreed. Cost per pack says "missing" until tooling and freight are entered or ticked.'));
     prodOnly.hidden = kind.value !== 'production';
     const deposit = payEditor(o?.deposit, 'Deposit'), balance = payEditor(o?.balance, 'Balance');
     const ship = h('input', { type: 'date', value: o?.ship_promised || '', 'aria-label': 'Promised ship date' });
@@ -132,9 +139,10 @@ export function editOrder(o, preset = {}) {
     const go = async () => {
       if (!vendor.value) { err.textContent = 'Choose the supplier.'; return; }
       if (!number.value.trim()) { err.textContent = 'Give the order a number.'; return; }
-      if (!o && data().orders.some(x => x.number === number.value.trim())) { err.textContent = `${number.value.trim()} is already used.`; return; }
+      if (data().orders.some(x => x.number === number.value.trim() && x.id !== o?.id)) { err.textContent = `${number.value.trim()} is already used by another order.`; return; }
       const [ls, e1] = lines.read(kind.value); if (e1) { err.textContent = e1; return; }
       const t = moneyText(tooling.value); if (t === null) { err.textContent = 'The tooling cost is not an amount.'; return; }
+      if (t && noTool.checked) { err.textContent = 'Either enter a tooling cost or tick "No tooling", not both.'; return; }
       const [dep, e2] = deposit.read(); if (e2) { err.textContent = e2; return; }
       const [bal, e3] = balance.read(); if (e3) { err.textContent = e3; return; }
       const base = o ? strip(o) : null;
@@ -143,12 +151,21 @@ export function editOrder(o, preset = {}) {
       const shots = photos.files('data/mfg/photos', `order-${stamp}`);
       const prod = kind.value === 'production';
       const rec = clean({ ...(base || {}), number: number.value.trim(), contact: vendor.value, kind: kind.value, status: status.value, quote: quote.value,
-        lines: ls, tooling: prod ? t : '', retail_ready: prod && ready.checked ? true : undefined, deposit: dep, balance: bal,
+        lines: ls, tooling: prod ? t : '', retail_ready: prod && ready.checked ? true : undefined, no_tooling: prod && noTool.checked ? true : undefined,
+        freight_in_price: prod && fip.checked ? true : undefined, deposit: dep, balance: bal,
         ship_promised: ship.value, arrive_expected: arrive.value, photos: [...(o?.photos || []), ...shots.map(p => p.path)], body: notes.value.trim() });
-      if (!(prod && ready.checked)) delete rec.retail_ready;
+      for (const [k, box] of [['retail_ready', ready], ['no_tooling', noTool], ['freight_in_price', fip]]) if (!(prod && box.checked)) delete rec[k];
       if (!dep) delete rec.deposit; if (!bal) delete rec.balance;
       const errs = await save(path, rec, { base, photos: shots, message: o ? 'Manufacturing: update an order' : 'Manufacturing: new order' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
+      // A new number: move the Money entries that name the old one, so
+      // payments, freight and duties stay with the order.
+      if (o && o.number !== rec.number) {
+        for (const m of data().money.filter(m => m.order === o.number)) {
+          const e2 = await save(m.path, { ...strip(m), order: rec.number }, { base: strip(m), message: 'Money: order number changed' });
+          if (e2.length) { err.textContent = e2.join('; '); return; }
+        }
+      }
       close(); toast(o ? 'Order saved' : `${rec.number} saved`);
     };
     return [h('div.grab'), h('h3', o ? `Edit ${o.number}` : 'New order'),
@@ -158,7 +175,9 @@ export function editOrder(o, preset = {}) {
         h('div.row', h('div.grow', h('label', 'Order number'), number)),
         h('label', 'Status'), status.el,
         quoteBox,
-        h('h4', 'Lines'), lines.el,
+        h('h4', 'Lines'),
+        o && data().deliveries.some(d => d.order === o.id) ? h('p.small.late', 'Deliveries are counted against these lines by size, colour and unit. Changing them leaves what arrived unmatched.') : null,
+        lines.el,
         prodOnly,
         h('h4', 'Payments'), deposit.el, balance.el,
         h('h4', 'Dates'),
@@ -183,7 +202,7 @@ export function openOrder(o0) {
     const rl = receivedLines(o, data().deliveries);
     const lineRows = rl.map(l => h('div.item', h('div.main',
       h('div.title', `${lineName(l)}: ${qtyText(l.ordered, l.unit)} ordered`),
-      h('div.sub', [l.unit_price ? `${dollars(cents(l.unit_price), 4)} per ${l.per || l.unit}` : 'price not entered',
+      h('div.sub', [l.unit_price ? `${priceShow(l.unit_price, data().quotes.find(q => q.id === o.quote)?.currency)} per ${l.per || '?'}` : 'price not entered',
         l.received ? `${l.received.toLocaleString('en-US')} arrived, ${l.good.toLocaleString('en-US')} good, ${l.rejected.toLocaleString('en-US')} rejected` : 'none arrived yet',
         l.ordered && l.to_come ? `${l.to_come.toLocaleString('en-US')} still to come` : '',
         l.reasons.length ? `why: ${l.reasons.join('; ')}` : ''].filter(Boolean).join(' · ')))));
@@ -193,13 +212,19 @@ export function openOrder(o0) {
       const m = paidEntry(p);
       const text = `${label}: ${p.amount ? dollars(cents(p.amount)) : 'amount not entered'}${p.due ? `, due ${niceDate(p.due, true)}` : ''}`;
       if (p.money) return h('div.item', h('div.main', h('div.title', text), h('div.sub', m ? `Paid: ${niceDate(m.date, true)}, ${m.what} (${dollars(cents(m.amount))})` : 'Paid: linked to a money entry')));
-      return h('div.item', h('div.main', h('div.title', text), h('div.sub', 'Not paid yet')),
-        h('button', { type: 'button', onclick: () => { close(); recordPayment(o, k, label); } }, 'Record payment'));
+      return h('div.item', h('div.main', h('div.title', text), h('div.sub', 'Not paid yet'),
+        h('div.row', { style: 'margin-top:6px' },
+          h('button', { type: 'button', onclick: () => { close(); recordPayment(o, k, label); } }, 'Record payment'),
+          h('button', { type: 'button', onclick: () => { close(); linkPayment(o, k, label); } }, 'Already in Money'))));
     };
+    const unmatched = rl.filter(l => !l.ordered && l.received);
+    const dupNo = data().orders.filter(x => x.number === o.number && x.status !== 'cancelled').length > 1;
     const others = data().money.filter(m => m.order === o.number && m.id !== o.deposit?.money && m.id !== o.balance?.money);
     const dels = data().deliveries.filter(d => d.order === o.id).sort((a, b) => a.date.localeCompare(b.date));
     return [h('div.row', h('div.grow'), h('button.ghost', { type: 'button', onclick: close, 'aria-label': 'Close' }, 'Close')),
       h('h3', `${o.number} · ${contactName(o.contact)}`),
+      dupNo ? h('div.banner.warn', { role: 'alert' }, `Another order is also numbered ${o.number}. Give one of them a new number (Edit order), or their payments, freight and duties mix.`) : null,
+      unmatched.length ? h('div.banner.warn', { role: 'alert' }, `Arrived but matching no ordered line: ${unmatched.map(l => `${lineName(l)} (${l.received})`).join(', ')}. Was a line changed after it arrived?`) : null,
       h('dl.kv.card', ...kv),
       h('h4', 'Lines'), rl.length ? h('div.list', ...lineRows) : h('p.empty', 'No lines entered.'),
       h('h4', 'Payments'),
@@ -211,6 +236,27 @@ export function openOrder(o0) {
       h('div.sheet-actions.stack',
         ['ordered', 'in-production', 'shipped'].includes(o.status) ? h('button.primary.wide', { type: 'button', onclick: () => { close(); receive(o); } }, 'Receive a delivery') : null,
         h('button.wide', { type: 'button', onclick: () => { close(); editOrder(o); } }, 'Edit order'))];
+  }, { full: true });
+}
+
+// Link a payment already entered in Money (no second expense).
+function linkPayment(o, k, label) {
+  sheet(close => {
+    const used = new Set(data().orders.flatMap(x => [x.deposit?.money, x.balance?.money]).filter(Boolean));
+    const cands = data().money.filter(m => m.direction === 'out' && !used.has(m.id)).sort((a, b) => b.date.localeCompare(a.date));
+    const likely = cands.filter(m => m.order === o.number || (o[k]?.amount && m.amount === o[k].amount));
+    const list = likely.length ? likely : cands.slice(0, 30);
+    const pick = async m => {
+      const cur = data().orders.find(x => x.id === o.id) || o;
+      const errs = await save(cur.path, { ...strip(cur), [k]: { ...cur[k], money: m.id } }, { base: strip(cur), message: `Manufacturing: ${label.toLowerCase()} linked to Money` });
+      if (errs.length) { toast(errs.join('; ')); return; }
+      close(); toast('Linked');
+    };
+    return [h('div.row', h('h3.grow', `Which entry paid the ${label.toLowerCase()}?`), h('button.ghost', { type: 'button', onclick: close }, 'Close')),
+      h('p.small.muted', likely.length ? 'Entries with this order number or the same amount:' : 'No entry names this order or has the same amount. Recent expenses:'),
+      list.length ? h('div.list', ...list.map(m => h('button.item', { type: 'button', 'data-link': m.id, onclick: () => pick(m) },
+        h('div.main', h('div.title', m.what), h('div.sub', `${niceDate(m.date, true)}${m.order ? ' · ' + m.order : ''}`)), h('span.amount', dollars(cents(m.amount))))))
+        : h('p.empty', 'No expenses in Money yet.')];
   }, { full: true });
 }
 
@@ -231,7 +277,7 @@ export function receive(o) {
     const rl = receivedLines(o, data().deliveries).filter(l => l.ordered);
     const date = h('input', { type: 'date', value: today(), 'aria-label': 'Date received' });
     const rows = rl.map((l, i) => {
-      const got = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: l.to_come || '', 'aria-label': `Arrived, line ${i + 1}` });
+      const got = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: '', placeholder: 'count', 'aria-label': `Arrived, line ${i + 1}` });
       const bad = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: '', 'aria-label': `Rejected, line ${i + 1}` });
       const why = h('input', { value: '', 'aria-label': `Why rejected, line ${i + 1}`, placeholder: 'Why rejected (if any)' });
       return { l, got, bad, why, el: h('div.card', h('div.title', `${lineName(l)} (${(UNITS[l.unit] || '').toLowerCase()})`),
@@ -239,7 +285,7 @@ export function receive(o) {
         h('div.row', h('div.grow', h('label', 'Arrived'), got), h('div.grow', h('label', 'Rejected'), bad)), why) };
     });
     const photos = photoPicker([], { label: 'Add a photo', photoUrl });
-    const done = h('input', { type: 'checkbox', checked: true });
+    const done = h('input', { type: 'checkbox', checked: false });
     const err = h('p.field-error', { role: 'alert' });
     const go = async () => {
       const lines = [];
@@ -248,6 +294,7 @@ export function receive(o) {
         if (!g && !b) continue;
         if (!/^\d+$/.test(g || '0') || !/^\d+$/.test(b || '0')) { err.textContent = 'Counts are whole numbers.'; return; }
         if (Number(b || 0) > Number(g || 0)) { err.textContent = `${lineName(r.l)}: more rejected than arrived.`; return; }
+        if (!g && b) { err.textContent = `${lineName(r.l)}: type how many arrived (rejected ones count as arrived).`; return; }
         if (Number(b || 0) > 0 && !r.why.value.trim()) { err.textContent = `${lineName(r.l)}: say why they were rejected.`; return; }
         lines.push(clean({ size: r.l.size, colour: r.l.colour, item: r.l.item, unit: r.l.unit, received: Number(g || 0), rejected: Number(b || 0) || undefined, reason: r.why.value.trim() }));
       }
@@ -255,11 +302,11 @@ export function receive(o) {
       const path = freePath('data/mfg/deliveries', `${fileStamp()}-${me.toLowerCase()}`);
       const stamp = path.split('/').pop().replace(/\.md$/, '');
       const shots = photos.files('data/mfg/photos', `delivery-${stamp}`);
-      const errs = await save(path, clean({ order: o.id, date: date.value, lines, photos: shots.map(p => p.path) }), { photos: shots, message: `Manufacturing: delivery for ${o.number}` });
+      const errs = await save(path, clean({ order: o.id, date: date.value, lines, photos: shots.map(p => p.path) }), { photos: shots, message: 'Manufacturing: delivery received' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       if (done.checked && o.status !== 'received') {
         const cur = data().orders.find(x => x.id === o.id) || o;
-        const e2 = await save(cur.path, { ...strip(cur), status: 'received' }, { base: strip(cur), message: `Manufacturing: ${o.number} received` });
+        const e2 = await save(cur.path, { ...strip(cur), status: 'received' }, { base: strip(cur), message: 'Manufacturing: order received' });
         if (e2.length) { err.textContent = e2.join('; '); return; }
       }
       close(); toast('Delivery saved');

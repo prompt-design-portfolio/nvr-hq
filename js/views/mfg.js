@@ -5,7 +5,7 @@ import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, pho
 import { data, save, photoUrl, freePath } from '../store.js';
 import { SAMPLE_STATUS } from '../schema.js';
 import { ordersTab } from './orders.js';
-import { dollars, moneyText, COMPARE_ROWS, compareCell, tierText, perBait } from '../mfg-core.js';
+import { dollars, moneyText, priceText, COMPARE_ROWS, compareCell, tierText, perBait } from '../mfg-core.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const clean = r => { for (const k of Object.keys(r)) if (r[k] === '' || r[k] === undefined || r[k] === null || (Array.isArray(r[k]) && !r[k].length)) delete r[k]; return r; };
@@ -28,7 +28,7 @@ export function mfgView(root, ctx) {
 
 function quoteRow(q) {
   const first = (q.tiers || [])[0];
-  const bits = [niceDate(q.date), q.for, first ? tierText(first) + ((q.tiers || []).length > 1 ? ` +${q.tiers.length - 1} more` : '') : 'no prices yet'].filter(Boolean);
+  const bits = [niceDate(q.date), q.for, first ? tierText(first, q.currency) + ((q.tiers || []).length > 1 ? ` +${q.tiers.length - 1} more` : '') : 'no prices yet'].filter(Boolean);
   return h('button.item', { type: 'button', 'data-quote': q.id, onclick: () => openQuote(q) },
     h('div.main', h('div.title', contactName(q.contact)), h('div.sub', bits.join(' · '), q.pending ? ' · waiting to send' : '')),
     (q.photos || []).length ? h('span.badge', `${q.photos.length} photo${q.photos.length > 1 ? 's' : ''}`) : null);
@@ -76,8 +76,8 @@ function tiersEditor(tiers) {
         const q = r.qty.value.trim(), p = r.price.value.trim(), per = r.per.value.trim();
         if (!q && !p && !per) continue;
         if (!/^\d+$/.test(q) || Number(q) < 1) return [null, 'Each price needs a whole-number quantity.'];
-        const m = moneyText(p);
-        if (m === null) return [null, `"${p}" is not an amount. Write it like 0.12.`];
+        const m = priceText(p);
+        if (m === null) return [null, `"${p}" is not an amount. Write it like 0.185 (up to four decimals).`];
         out.push(clean({ qty: Number(q), price: m, per }));
       }
       return [out, null];
@@ -97,10 +97,10 @@ export function editQuote(q) {
     const tiers = tiersEditor(q?.tiers);
     const [lMin, , minOrder] = f('min_order', 'Minimum order', { placeholder: 'their words' });
     const [lTool, , tooling] = f('tooling', 'Tooling or mold cost ($)', { inputmode: 'decimal' });
-    const [lToolN, , toolingNote] = f('tooling_note', 'Tooling, as they said it', { placeholder: 'e.g. refunded after 50,000 baits' });
+    const [lToolN, , toolingNote] = f('tooling_note', 'Tooling, as they said it', { placeholder: 'their words' });
     const [lSample, , sample] = f('sample_cost', 'Sample cost ($)', { inputmode: 'decimal' });
     const [lLead, , lead] = f('lead_time', 'Lead time', { placeholder: 'their words' });
-    const [lPay, , pay] = f('payment_terms', 'Payment terms', { placeholder: 'e.g. 30% deposit, 70% before shipping' });
+    const [lPay, , pay] = f('payment_terms', 'Payment terms', { placeholder: 'their words' });
     const [lMat, , mat] = f('material', 'Material');
     const [lCol, , cols] = f('colours', 'Colours');
     const [lPack, , pack] = f('packing', 'Packing', { placeholder: 'e.g. bulk bags, or retail-ready' });
@@ -164,7 +164,7 @@ export function openQuote(q) {
     return [h('div.row', h('div.grow'), h('button.ghost', { type: 'button', onclick: close, 'aria-label': 'Close' }, 'Close')),
       h('h3', contactName(q.contact)),
       h('dl.kv.card', ...kv),
-      pb.length ? h('p.small.muted', 'Per bait: ', pb.map(([t, v]) => `${Number(t.qty).toLocaleString('en-US')} at ${dollars(v, 4)}`).join('; '), '. Worked out only from prices they gave per bait or per 1000 baits.') : null,
+      pb.length ? h('p.small.muted', 'Per bait: ', pb.map(([t, v]) => `${Number(t.qty).toLocaleString('en-US')} at ${!q.currency || /^(usd|us\$|\$|us dollars?|dollars?)$/i.test(q.currency.trim()) ? dollars(v, 4) : `${q.currency.trim()} ${+(v / 100).toFixed(6)}`}`).join('; '), '. Worked out only from prices they gave per bait or per 1000 baits.') : null,
       h('p.small.muted', 'Anything not shown was not given.'),
       photosEl(q.photos),
       q.body ? [h('h2', 'Notes'), h('p', { style: 'white-space:pre-wrap' }, q.body)] : null,
@@ -246,7 +246,7 @@ export function editSample(s, preset = {}) {
       const q = quote.value && quotes().some(x => x.id === quote.value) ? quote.value : (quote.value || '');
       const rec = clean({ ...(base || {}), contact: vendor.value, what: what.value.trim(), status: status.value, requested: req.value, received: rec_.value,
         quote: q, photos: [...(s?.photos || []), ...newPhotos.map(p => p.path)], body: notes.value.trim() });
-      if (rec.status !== 'requested' && !rec.received) rec.received = today();
+      if (rec.status === 'received' && !rec.received) rec.received = today();
       const errs = await save(path, rec, { base, photos: newPhotos, message: s ? 'Sample: update' : 'Sample: new' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       close(); toast(s ? 'Saved' : 'Sample saved');

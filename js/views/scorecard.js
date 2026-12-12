@@ -21,6 +21,7 @@ function brain() {
     recipes: d.lab.recipes,
     tasks: d.tasks,
     approvals: d.approvals,
+    pours: d.pours, packing: d.packing, stockout: d.stockout, deliveries: d.deliveries, orders: d.orders, products: d.products,
   };
 }
 
@@ -95,7 +96,7 @@ export function scorecardView(root, ctx) {
       targetCard('Guides fishing NVR', s.guides.with_baits, find(/guides/i), 'Guides at "Fishing it" or "Posted" in the CRM'),
       targetCard('Shops stocking', s.shops.stocking, find(/shops/i), 'Shops at "Stocked" or "Reordering" in the CRM'),
       targetCard('Packs sold this week', T.packs_total, find(/first-week/i), 'The plan\'s target is for launch week only', { meter: false }),
-      targetCard('Stock on hand', T.stock === MISSING ? MISSING : `${T.stock.length} line${T.stock.length === 1 ? '' : 's'}`, find(/stock/i), T.stock === MISSING ? 'Type it in this week\'s numbers' : T.stock.join('; '), { meter: false })),
+      targetCard('Stock on hand', T.stock === MISSING ? MISSING : `${T.stock.length} line${T.stock.length === 1 ? '' : 's'}`, find(/stock/i), T.stock === MISSING ? 'Type it in this week\'s numbers, or add stock entries (More, Stock)' : (T.stock_from ? `From ${T.stock_from}: ` : '') + T.stock.join('; '), { meter: false })),
     (() => { const next = (b.schedule.checkpoints || []).find(c => c.date >= s.week.from); return next ? h('p.small', { style: 'margin-top:12px' }, h('strong', `Next checkpoint, ${plainDate(next.date)}: `), next.what) : null; })(),
 
     h('h2', 'This week\'s numbers'),

@@ -56,16 +56,17 @@ export function moneyView(root, ctx) {
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Money')),
     h('div.row', h('button.primary.big.grow', { type: 'button', onclick: () => editEntry(null, 'out') }, icon('plus'), 'Add expense'),
       h('button.big', { type: 'button', onclick: () => editEntry(null, 'in') }, 'Money in')),
-    h('div.figures',
+    !T.entries ? h('p.empty', all.length ? 'No entries dated today or earlier yet.' : 'No money entries yet, so nothing is recorded: the totals appear after the first entry.') : [h('div.figures',
       figure(`Spent in ${MONTHS[Number(T.month.slice(5, 7)) - 1]}`, T.spent_this_month),
       figure('Spent to date', T.spent_to_date)),
     h('h2', 'Put in by each owner'),
-    h('div.figures', ...['Corey', 'James'].map(o => figure(o, O[o].total, `${dollars(O[o].cash.cents)} cash, ${dollars(O[o].paid_personally.cents)} paid personally`))),
+    h('div.figures', ...['Corey', 'James'].map(o => figure(o, O[o].total, `${dollars(O[o].cash.cents)} cash, ${dollars(O[o].paid_personally.cents)} paid personally${O[o].repaid.cents ? `, less ${dollars(O[o].repaid.cents)} paid back` : ''}`))),
     h('p.split', S.ahead ? `${S.ahead} has put in ${dollars(S.difference)} more than ${S.behind}. For 50/50, ${S.behind} would put in ${dollars(S.difference)} more.` : 'Even: both owners have put in the same.'),
     T.paid_by_business.entries.length ? h('p.small.muted', `Paid from the business: ${dollars(T.paid_by_business.cents)}.`) : null,
     Object.keys(T.by_category).length ? [h('h2', 'Spent by category, to date'),
       h('div.list', ...Object.entries(T.by_category).map(([k, f]) => h('button.item', { type: 'button', onclick: () => ctx.go({ category: k }) },
-        h('div.main', h('div.title', MONEY_CATEGORIES[k] || k)), h('span.amount', dollars(f.cents)))))] : null,
+        h('div.main', h('div.title', MONEY_CATEGORIES[k] || k)), h('span.amount', dollars(f.cents)))))] : null],
+    all.some(r => r.date > today()) ? h('p.small.muted', 'Entries dated after today are in the ledger but not in the totals yet.') : null,
     h('h2', 'Ledger'),
     search,
     months.length ? h('div.scroll-x', { role: 'group', 'aria-label': 'Month' }, ...['', ...months].map(m => h('button.chip', { type: 'button', 'aria-pressed': String((filter.month || '') === m), onclick: () => ctx.go({ month: m }) }, m ? monthName(m) : 'All months'))) : null,
@@ -110,8 +111,11 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
       const d = defaultFlags({ direction, category: category?.value, in_kind: kind?.value, order: order?.value?.trim() }, { orders: data().orders, quotes: data().quotes });
       for (const f of flagBoxes) f.c.checked = d.includes(f.k);
     };
-    const category = out ? chipGroup(cats, r?.category || preset.category || null, refreshFlags, { label: 'Category' }) : null;
+    const category = out ? chipGroup(cats, r?.category || preset.category || null, v => { toBox.hidden = v !== 'repayment'; if (v === 'repayment') paid.value = 'Business'; refreshFlags(); showFlags(); }, { label: 'Category' }) : null;
     const paid = out ? chipGroup(PAID_BY, r?.paid_by || me, null, { label: 'Who paid' }) : null;
+    const to = chipGroup({ Corey: 'Corey', James: 'James' }, r?.to || null, null, { label: 'Paid back to' });
+    const toBox = h('div', h('label', 'Paid back to'), to.el, h('p.small.muted', 'Paying an owner back comes from the business and takes it off what that owner has put in.'));
+    toBox.hidden = (r?.category || preset.category) !== 'repayment';
     const kind = out ? null : chipGroup(IN_KINDS, r?.in_kind || 'contribution', v => { if (!r && v !== 'contribution' && what.value === 'Owner contribution') what.value = ''; refreshFlags(); }, { label: 'Kind' });
     const from = out ? null : chipGroup(MONEY_FROM, r?.from || me, null, { label: 'From' });
     const date = h('input', { type: 'date', value: r?.date || today(), 'aria-label': 'Date' });
@@ -121,8 +125,10 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
     const unit = h('input', { value: r?.unit || '', 'aria-label': 'Unit', placeholder: 'e.g. gallon' });
     const order = h('input', { value: r?.order || preset.order || '', 'aria-label': 'Order number', placeholder: 'e.g. PO-2026-001', oninput: refreshFlags });
     const notes = h('textarea', { rows: 3, 'aria-label': 'Notes' }, r?.body || '');
-    for (const f of flagBoxes) { f.c.checked = (r?.flags || []).includes(f.k); f.c.onchange = () => { touched = true; }; }
-    refreshFlags();
+    const flagLine = h('p.small.muted', { 'data-flag-line': '' });
+    const showFlags = () => { const on = flagBoxes.filter(f => f.c.checked); flagLine.textContent = on.length ? `Tax flag: ${on.map(f => TAX_FLAGS[f.k]).join('; ')}. Change it under More.` : ''; };
+    for (const f of flagBoxes) { f.c.checked = (r?.flags || []).includes(f.k); f.c.onchange = () => { touched = true; showFlags(); }; }
+    refreshFlags(); showFlags();
     const items = [...new Set([...data().money.map(x => x.item), ...data().pours.flatMap(p => (p.supplies || []).map(s => s.item))].filter(Boolean))];
     const err = h('p.field-error', { role: 'alert' });
     const go = async () => {
@@ -130,6 +136,8 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
       if (!a || !(cents(a) > 0)) { err.textContent = 'Type the amount, like 24.99.'; amount.focus(); return; }
       if (!what.value.trim()) { err.textContent = 'Say what it was for.'; what.focus(); return; }
       if (out && !category.value) { err.textContent = 'Choose a category.'; return; }
+      if (out && category.value === 'repayment' && !to.value) { err.textContent = 'Choose who was paid back.'; return; }
+      if (out && category.value === 'repayment' && paid.value !== 'Business') { err.textContent = 'Paying an owner back comes from the business: choose The business under Who paid.'; return; }
       if (qty.value.trim() && !item.value.trim()) { err.textContent = 'Say which item the quantity is for.'; return; }
       if (item.value.trim() && !/^\d+(\.\d{1,4})?$/.test(qty.value.trim())) { err.textContent = 'Give the quantity as a number, like 1 or 2.5.'; return; }
       const base = r ? strip(r) : null;
@@ -137,12 +145,12 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
       const stamp = path.split('/').pop().replace(/\.md$/, '');
       const shot = receipt.files('data/money/receipts', stamp).slice(-1).map(p => ({ ...p, path: `data/money/receipts/${stamp}${r?.receipt ? '-' + Date.now() : ''}.jpg` }));
       const rec = clean({ ...(base || {}), direction, amount: a, date: date.value, what: what.value.trim(),
-        category: out ? category.value : undefined, paid_by: out ? paid.value : undefined,
+        category: out ? category.value : undefined, paid_by: out ? paid.value : undefined, to: out && category.value === 'repayment' ? to.value : undefined,
         from: out ? undefined : from.value, in_kind: out ? undefined : kind.value,
         item: item.value.trim(), quantity: item.value.trim() ? qty.value.trim() : '', unit: item.value.trim() ? unit.value.trim() : '',
         order: order.value.trim(), flags: flagBoxes.filter(f => f.c.checked).map(f => f.k),
         receipt: shot[0]?.path || r?.receipt, body: notes.value.trim() });
-      for (const k of ['category', 'paid_by', 'from', 'in_kind']) if (rec[k] === undefined) delete rec[k];
+      for (const k of ['category', 'paid_by', 'from', 'in_kind', 'to']) if (rec[k] === undefined) delete rec[k];
       const errs = await save(path, rec, { base, photos: shot, message: r ? 'Money: update an entry' : out ? 'Money: expense' : 'Money: money in' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       close(); toast(r ? 'Saved' : out ? 'Expense saved' : 'Saved');
@@ -152,7 +160,7 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
       h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); go(); } },
         h('label', 'Amount'), amount,
         h('label', out ? 'What it was for' : 'What'), what,
-        out ? [h('label', 'Category'), category.el, h('label', 'Who paid'), paid.el] : [h('label', 'Kind'), kind.el, h('label', 'From'), from.el],
+        out ? [h('label', 'Category'), category.el, flagLine, toBox, h('label', 'Who paid'), paid.el] : [h('label', 'Kind'), kind.el, h('label', 'From'), from.el],
         h('label', 'Date'), date,
         h('label', 'Receipt'), receipt.el,
         h('details', h('summary', 'More: supply item, order, tax flags, notes'),
@@ -175,7 +183,7 @@ export function openEntry(r) {
     const add = (k, v) => v && kv.push(h('dt', k), h('dd', v));
     add('Amount', `${r.direction === 'in' ? 'In: ' : 'Out: '}${amt(r)}`);
     add('Date', niceDate(r.date, true)); add('What', r.what);
-    add('Category', MONEY_CATEGORIES[r.category]); add('Who paid', PAID_BY[r.paid_by]);
+    add('Category', MONEY_CATEGORIES[r.category]); add('Who paid', PAID_BY[r.paid_by]); add('Paid back to', r.to);
     add('From', MONEY_FROM[r.from]); add('Kind', IN_KINDS[r.in_kind]);
     add('Item', r.item && `${r.quantity || '?'} ${r.unit || ''} ${r.item}`.replace(/\s+/g, ' '));
     add('Order', r.order); add('Contact', r.contact && contactName(r.contact));

@@ -70,7 +70,7 @@ export const TASK_STATUS = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', 
 // Money, manufacturing and stock (Corey, 11 Dec 2026). Amounts are dollars
 // and cents kept as text ("12.50") so they never round; empty means not
 // known, never zero. Owners enter these; agents only read them.
-export const MONEY_CATEGORIES = { tooling: 'Tooling and molds', production: 'Factory production', materials: 'Materials and supplies', packaging: 'Packaging', samples: 'Samples', freight: 'Freight and shipping', duties: 'Duties and fees', legal: 'Legal and registration', software: 'Software and subscriptions', marketing: 'Marketing', shows: 'Shows and events', travel: 'Travel', other: 'Other' };
+export const MONEY_CATEGORIES = { tooling: 'Tooling and molds', production: 'Factory production', materials: 'Materials and supplies', packaging: 'Packaging', samples: 'Samples', freight: 'Freight and shipping', duties: 'Duties and fees', repayment: 'Paying an owner back', legal: 'Legal and registration', software: 'Software and subscriptions', marketing: 'Marketing', shows: 'Shows and events', travel: 'Travel', other: 'Other' };
 export const PAID_BY = { Corey: 'Corey', James: 'James', Business: 'The business' };
 export const MONEY_FROM = { Corey: 'Corey', James: 'James', Customer: 'A customer', Other: 'Other' };
 export const IN_KINDS = { contribution: 'Owner putting money in', sale: 'Sale', refund: 'Refund', other: 'Other' };
@@ -84,6 +84,8 @@ export const OUT_KINDS = { sample: 'Sample to a shop or guide', giveaway: 'Givea
 export const STOCK_SOURCES = { hand: 'Hand-poured', factory: 'Factory' };
 export const MONEY_RE = /^\d{1,8}(\.\d{1,2})?$/;
 export const DECIMAL_RE = /^\d{1,8}(\.\d{1,4})?$/;
+// A unit price, as a supplier gives it: up to four decimals (0.185 a bait).
+export const PRICE_RE = /^\d{1,8}(\.\d{1,4})?$/;
 
 const stamp = {
   updated_by: { type: 'text', required: true, label: 'Updated by' },
@@ -338,7 +340,7 @@ export const TYPES = {
       given_by: { type: 'text', label: 'Given by' },
       for: { type: 'text', label: 'What was quoted' },
       currency: { type: 'text', label: 'Currency' },
-      tiers: { type: 'rows', label: 'Unit price by quantity', of: { qty: { type: 'count', required: true }, price: { type: 'money' }, per: { type: 'text' } } },
+      tiers: { type: 'rows', label: 'Unit price by quantity', of: { qty: { type: 'count', required: true }, price: { type: 'price' }, per: { type: 'text' } } },
       min_order: { type: 'text', label: 'Minimum order' },
       tooling: { type: 'money', label: 'Tooling or mold cost' },
       tooling_note: { type: 'text', label: 'Tooling, as given' },
@@ -385,6 +387,7 @@ export const TYPES = {
       quantity: { type: 'decimal', label: 'Quantity' },
       unit: { type: 'text', label: 'Unit' },
       order: { type: 'text', label: 'Order' },
+      to: { type: 'enum', values: ['Corey', 'James'], label: 'Paid back to' },
       contact: { type: 'text', label: 'Contact (CRM)' },
       flags: { type: 'choices', values: Object.keys(TAX_FLAGS), label: 'Tax flags' },
       receipt: { type: 'text', label: 'Receipt photo' },
@@ -397,6 +400,9 @@ export const TYPES = {
       if (r.direction === 'in' && r.in_kind === 'contribution' && !['Corey', 'James'].includes(r.from)) e.push('a contribution comes from Corey or James');
       if ((r.quantity !== undefined) !== (r.item !== undefined)) e.push('item and quantity go together');
       if (Number(r.amount) === 0) e.push('amount must be more than 0');
+      if (r.category === 'repayment' && (r.direction !== 'out' || !r.to)) e.push('paying an owner back is money out, with who it was paid to');
+      if (r.to && r.category !== 'repayment') e.push('"paid back to" belongs only on paying an owner back');
+      if (r.category === 'repayment' && r.paid_by !== 'Business') e.push('the business pays an owner back');
       return e;
     },
   },
@@ -408,8 +414,10 @@ export const TYPES = {
       kind: { type: 'enum', required: true, values: Object.keys(ORDER_KINDS), label: 'Kind' },
       status: { type: 'enum', required: true, values: Object.keys(ORDER_STATUS), label: 'Status' },
       quote: { type: 'text', label: 'Quote' },
-      lines: { type: 'rows', label: 'Lines', of: { size: { type: 'enum', values: SIZES }, colour: { type: 'text' }, item: { type: 'text' }, qty: { type: 'count', required: true }, unit: { type: 'enum', values: Object.keys(UNITS) }, unit_price: { type: 'money' }, per: { type: 'enum', values: Object.keys(UNITS) } } },
+      lines: { type: 'rows', label: 'Lines', of: { size: { type: 'enum', values: SIZES }, colour: { type: 'text' }, item: { type: 'text' }, qty: { type: 'count', required: true }, unit: { type: 'enum', values: Object.keys(UNITS) }, unit_price: { type: 'price' }, per: { type: 'enum', values: Object.keys(UNITS) } } },
       tooling: { type: 'money', label: 'Tooling or mold cost' },
+      no_tooling: { type: 'bool', label: 'No tooling on this order' },
+      freight_in_price: { type: 'bool', label: 'Freight is in the agreed price' },
       retail_ready: { type: 'bool', label: 'Arrives packed, ready to sell' },
       deposit: { type: 'due', label: 'Deposit' },
       balance: { type: 'due', label: 'Balance' },
@@ -421,7 +429,8 @@ export const TYPES = {
     check: r => (r.lines || []).flatMap((l, i) => [
       ...(r.kind === 'production' && (!l.size || !l.colour) ? [`lines line ${i + 1}: a production line needs a size and a colour`] : []),
       ...(r.kind === 'packaging' && !l.item ? [`lines line ${i + 1}: a packaging line needs an item`] : []),
-    ]),
+      ...(l.unit_price && !l.per ? [`lines line ${i + 1}: say what the price is per`] : []),
+    ]).concat(r.tooling && r.no_tooling ? ['tooling and "no tooling" cannot both be set'] : []),
   },
   delivery: {
     folder: 'data/mfg/deliveries',
@@ -542,6 +551,7 @@ export function validate(typeName, rec) {
       case 'list': if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) errs.push(`${k} must be a list of text`); break;
       case 'enum': if (!f.values.includes(v)) errs.push(`${k} must be one of: ${f.values.join(', ')}`); break;
       case 'money': if (!MONEY_RE.test(String(v))) errs.push(`${k} must be an amount like 12.50`); break;
+      case 'price': if (!PRICE_RE.test(String(v))) errs.push(`${k} must be a price like 0.185`); break;
       case 'decimal': if (!DECIMAL_RE.test(String(v))) errs.push(`${k} must be a number like 2.5`); break;
       case 'count': if (!Number.isInteger(v) || v < 0) errs.push(`${k} must be a whole number`); break;
       case 'choices': if (!Array.isArray(v) || v.some(x => !f.values.includes(x))) errs.push(`${k} must be from: ${f.values.join(', ')}`); break;

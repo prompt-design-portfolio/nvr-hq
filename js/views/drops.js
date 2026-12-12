@@ -106,7 +106,7 @@ export function starterText(d) {
   if (d.quantity) lines.push(`${d.quantity} packs only.`);
   if (d.date) lines.push(`Drops ${niceDate(d.date, true)}.`);
   if (d.early_from) lines.push(`Waiting list gets early access${d.early_to ? ` from ${niceDate(d.early_from)} to ${niceDate(d.early_to)}` : ` from ${niceDate(d.early_from)}`}.`);
-  lines.push('Never Miss.');
+  lines.push('Never Baits. Never Miss.');
   return lines.join(' ');
 }
 

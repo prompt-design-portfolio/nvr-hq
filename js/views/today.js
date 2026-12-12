@@ -50,7 +50,7 @@ export function todayView(root, ctx) {
   const mfg = orderAlerts(d.orders, t, { readyBy: stockReadyDate(sched), name: cname });
   const mfgRow = a => { const o = d.orders.find(x => x.id === a.order);
     return h('button.item', { type: 'button', 'data-alert': a.kind, onclick: () => o && openOrder(o) },
-      h('div.main', h('div.title', a.text), h(a.late ? 'div.sub.late' : 'div.sub', a.kind === 'after-ready' ? 'Later than the launch plan allows' : a.late ? 'Late' : a.kind === 'payment' ? 'Payment due' : 'This week'))); };
+      h('div.main', h('div.title', a.text), h(a.late ? 'div.sub.late' : 'div.sub', a.kind === 'after-ready' ? 'Later than the launch plan allows' : a.kind === 'no-date' ? 'Ask the supplier for a date' : a.late ? 'Late' : a.kind === 'payment' ? 'Payment due' : 'This week'))); };
 
   const conflicts = S.queue.filter(o => o.conflict);
   const waiting = S.queue.filter(o => !o.conflict);

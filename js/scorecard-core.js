@@ -11,8 +11,10 @@
 //   recipes:   [{ ...json }],         data/lab/recipes/*.json
 //   tasks:     [{ path, ...record }],
 //   approvals: [{ path, ...record }],
+//   pours, packing, stockout, deliveries, orders, products: stock entries (optional)
 // }
-import { STAGES, STAGE_LABELS, WAIT_SOURCES } from './schema.js';
+import { STAGES, STAGE_LABELS, WAIT_SOURCES, STOCK_SOURCES } from './schema.js';
+import { productionFigures, stockOnHand } from './mfg-core.js';
 
 export const MISSING = 'missing';
 
@@ -78,6 +80,24 @@ export function scorecardFrom(brain, anyDate, today = marylandToday()) {
   const n = (brain.numbers || []).find(r => r.path === numPath) || null;
   if (n) out.sources.push(numPath);
   out.sales = { ...weekFigures(n), figures_from: n ? (n.source || MISSING) : `no file ${numPath} yet` };
+
+  // Production and stock come from the stock entries when there are any, so
+  // they are not typed twice: they replace the typed figures.
+  const stockIn = { pours: brain.pours || [], packing: brain.packing || [], stockout: brain.stockout || [], deliveries: brain.deliveries || [], orders: brain.orders || [], products: brain.products || [] };
+  if (stockIn.pours.length || stockIn.packing.length || stockIn.stockout.length || stockIn.deliveries.length) {
+    const prod = productionFigures(stockIn, monday, sunday);
+    out.production = prod;
+    // Entries win when every pour that week has its hours; otherwise a typed figure stands.
+    if (prod.pour_sessions && (prod.pouring_hours !== MISSING || typeof out.sales.pouring_hours !== 'number')) { out.sales.pouring_hours = prod.pouring_hours; out.sales.pouring_hours_from = 'pour sessions in data/stock/pours'; }
+    else if (prod.pour_sessions) out.sales.pouring_hours_from = 'typed in the week\'s numbers (some pour sessions have no hours)';
+    if (Array.isArray(out.sales.stock)) out.sales.stock_typed = out.sales.stock;
+    const oh = stockOnHand(stockIn, sunday);
+    out.sales.stock = oh.rows.length ? oh.rows.map(r => `${r.size} ${r.colour} (${(STOCK_SOURCES[r.source] || r.source).toLowerCase()}): ${r.baits} loose baits, ${r.packs} packs`) : MISSING;
+    out.sales.stock_from = `stock entries as of ${sunday}`;
+    out.stock_problems = oh.problems;
+    out.sources.push('data/stock/');
+    if (stockIn.deliveries.length) out.sources.push('data/mfg/deliveries/');
+  }
 
   // Waiting list: people in data/waitlist added on or before Sunday.
   const wl = (brain.waitlist || []).filter(p => day(p.date) && day(p.date) <= sunday);
@@ -161,8 +181,8 @@ export function scorecardFrom(brain, anyDate, today = marylandToday()) {
   ].sort((a, b) => a.date.localeCompare(b.date));
 
   out.not_in_the_brain_yet = [
-    'Stock on hand and pour batches: there is no inventory record yet (planned for a later phase); fill "stock" in the week\'s numbers file.',
-    'Ledger: there is no money record yet, so revenue and ad spend come only from the week\'s numbers file.',
+    'Packs sold through the store: typed in the week\'s numbers file until the store is read.',
+    'Revenue and ad spend: typed in the week\'s numbers file. The ledger (data/money) is summed by tools/money.mjs.',
   ];
   return out;
 }
