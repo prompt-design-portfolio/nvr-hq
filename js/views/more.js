@@ -36,6 +36,7 @@ const DEPARTMENTS = [
     ['#/captures', 'Captures', 'Notes and photos waiting to be filed'],
     ['#/news', "What's new", 'What changed in the latest update, and where to start'],
     ['#/tour', 'Take the tour', 'A one-minute, skippable tour of the app'],
+    ['#/agents', 'Build your own agents', 'Step-by-step lessons: a prospecting and sales workflow, your own agents and skills'],
     ['#/guide', 'User guide', 'How to use every feature']]],
 ];
 

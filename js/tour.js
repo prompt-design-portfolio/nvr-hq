@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Build your own agents', 'In More, Records and admin: short step-by-step lessons on using NVR\'s agents and making your own, starting with a prospecting and sales workflow. Every prompt has a Copy button to paste into Claude Code.'],
   ['A new tour', 'A step-by-step tour of everything, in seven chapters: the basics, contacts and sales, Approvals, marketing and Muse, money and stock, the owners\' office, and records. Each step opens the screen and says exactly what to tap. Take it all, or one chapter at a time.'],
   ['Routines run on', 'In More, System status: choose whose Claude runs the daily check, captures and Sunday briefing, Corey\'s or James\'s. The other account\'s runs stop at once and can send nothing. Each routine card says whose Claude ran it.'],
   ['Feedback and Improvements', 'Every screen has a Feedback button at the bottom right: pick wrong, harder than it should be, or idea, and say one line. Each week NVR HQ proposes up to five improvements from your feedback and your edits, in More, Owners\' office, Improvements. You approve; nothing is built until Corey says so.'],
@@ -137,6 +138,7 @@ export const STEPS = [
   // Records and admin
   { ch: 'records', route: '#/more', sel: 'a[href="#/library"]', title: 'Library', text: 'Plans, research, vendors, drawings, CAD and brand files, searchable. Agent playbooks are first. Type a word in the search box to find a file; tap it to open or download.' },
   { ch: 'records', route: '#/more', sel: 'a[href="#/lab"]', title: 'Pour Recipe Lab and 3D viewers', text: 'The dye shelf, colour mixer and pour log, and the bait and mold viewers. Tap the back arrow at the top to return to the hub.' },
+  { ch: 'records', route: '#/more', sel: 'a[href="#/agents"]', title: 'Build your own agents', text: 'Short lessons, one step at a time: the prospecting and sales workflow, making an agent of your own, skills and routines, and more ideas. Tap Copy on any grey box, then paste it into Claude Code.' },
   { ch: 'records', route: '#/more', sel: '[data-digest-switch]', title: 'Your morning digest', text: 'Each morning at about 6:50 your own short digest comes to the company mailbox: status, your late and due tasks, CRM next steps, approvals waiting and dates. Turn yours off or on here.' },
   { ch: 'records', route: '#/more', sel: 'a[href="#/guide"]', title: 'User guide', text: 'Every feature, step by step. Replay this tour any time from More, Records and admin, Take the tour, and pick just one chapter if you like.' },
 ];

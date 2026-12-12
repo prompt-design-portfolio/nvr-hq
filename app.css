@@ -361,3 +361,12 @@ dl.kv.figs dd.muted { font-weight: 400; font-size: 12px; color: var(--muted); }
 .proposal .evidence { margin: 6px 0 0; padding-left: 18px; }
 .proposal .evidence li { font-size: 14px; word-break: break-word; }
 .proposal dl.kv { margin-top: 8px; }
+
+/* Build your own agents (12 Dec 2026). */
+.lesson-card h3 { font-family: 'Unbounded', sans-serif; color: var(--gold); font-size: 18px; margin: 4px 0 8px; }
+.lesson-card .where { color: var(--gold); margin: 0 0 8px; }
+.prompt { margin-top: 12px; border: 1px dashed var(--line); border-radius: 12px; padding: 12px; background: #141416; }
+.prompt-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; margin: 6px 0 10px; }
+.dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; }
+.dots .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dots .dot.on { background: var(--gold); }
