@@ -6,6 +6,7 @@ import { taskRow, forPerson, newTask } from './tasks.js';
 import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { newsCard } from '../tour.js';
+import { meetingCards } from './meeting.js';
 import { statusLine } from './status.js';
 import { marketingSummary } from '../marketing-core.js';
 import { STAGE_LABELS } from '../schema.js';
@@ -77,6 +78,7 @@ export function todayView(root, ctx) {
 
     newsCard(ctx.me, ctx),
     statusLine(),
+    ...meetingCards(t, addDays(t, 1)),
     h('section.hero', { 'aria-label': 'Countdown to launch' },
       h('div.count', left === null ? '?' : left >= 0 ? String(left) : 'Live'),
       h('div', left === null ? 'Launch date missing from data/launch/schedule.yaml' : left >= 0 ? `days to launch · ${niceDate(launch)} at the latest` : 'Launched'),

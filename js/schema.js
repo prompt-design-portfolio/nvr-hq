@@ -514,6 +514,41 @@ export const TYPES = {
   // owner turns one on in the hub; each says who changed it and when.
   // Which owner's Claude runs the scheduled routines (owners, 12 Dec 2026).
   // Changed only from the hub (More, System status). tools/duty.mjs reads it.
+  // Meeting notes (Corey, 12 Dec 2026): a meeting's questions, written by
+  // the build or an agent, and each owner's notes and scorecard, written in
+  // the hub. Notes and scores are the owners' entries.
+  meeting: {
+    folder: 'data/meetings',
+    fields: {
+      title: { type: 'text', required: true, label: 'Meeting' },
+      date: { type: 'date', required: true, label: 'Date' },
+      time: { type: 'text', label: 'Time' },
+      with: { type: 'text', label: 'With' },
+      contact: { type: 'text', label: 'Contact folder' },
+      brief: { type: 'text', label: 'Brief' },
+      dossier: { type: 'text', label: 'Full dossier' },
+      criteria: { type: 'text', label: 'Scorecard criteria, separated by |' },
+      ...stamp,
+    },
+  },
+  'meeting-notes': {
+    folder: 'data/meetings',
+    fields: {
+      meeting: { type: 'text', required: true, label: 'Meeting file' },
+      by: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Notes by' },
+      ...stamp,
+    },
+  },
+  'meeting-score': {
+    folder: 'data/meetings',
+    fields: {
+      meeting: { type: 'text', required: true, label: 'Meeting file' },
+      by: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Scored by' },
+      scores: { type: 'text', required: true, label: 'Scores, 1 to 5, in the criteria order, separated by |' },
+      verdict: { type: 'enum', values: ['go on', 'slow down', 'stop'], label: 'Overall' },
+      ...stamp,
+    },
+  },
   duty: {
     folder: 'data/settings',
     fields: {
@@ -884,6 +919,9 @@ export function typeForPath(path) {
   if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
   if (/^data\/settings\/prospecting\.md$/.test(path)) return 'prospecting';
   if (/^data\/settings\/routines\.md$/.test(path)) return 'duty';
+  if (/^data\/meetings\/[a-z0-9-]+\/meeting\.md$/.test(path)) return 'meeting';
+  if (/^data\/meetings\/[a-z0-9-]+\/notes-(corey|james)\.md$/.test(path)) return 'meeting-notes';
+  if (/^data\/meetings\/[a-z0-9-]+\/score-(corey|james)\.md$/.test(path)) return 'meeting-score';
   if (/^data\/system\/runs\/\d{4}-\d{2}-\d{2}-\d{4}-[a-z-]+-(start|end)\.md$/.test(path)) return 'run';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';

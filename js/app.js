@@ -24,6 +24,7 @@ import { stockView } from './views/stock.js';
 import { museView } from './views/muse.js';
 import { newsView, startTour } from './tour.js';
 import { agentsView } from './views/agents.js';
+import { meetingView } from './views/meeting.js';
 import { prospectingView } from './views/prospecting.js';
 import { statusView } from './views/status.js';
 import { marketingView } from './views/marketing.js';
@@ -82,6 +83,7 @@ function render(opts = {}) {
   else if (screen === 'improve') improveView(main, ctx);
   else if (screen === 'tour') { history.replaceState(null, '', '#/today'); todayView(main, ctx); setTimeout(startTour, 0); }
   else if (screen === 'agents') agentsView(main, ctx);
+  else if (screen === 'meeting') meetingView(main, ctx, parts[1], parts[2]);
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else todayView(main, ctx);
   const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing', 'improve', 'agents'].includes(screen)) ? 'page' : null }, icon(name), label);
