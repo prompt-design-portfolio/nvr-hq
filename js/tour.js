@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['System status', 'A line at the top of Today says whether the routines, digest, send gate and Muse are working. Tap it for a card on each, in green, amber, red or grey, with what to do. Also in More, Owners\' office.'],
   ['Approvals by category', 'Buttons under Waiting and Decided narrow the list: guides, tackle shops, posts, emails and more, each with its count.'],
   ['Prospecting', 'In More, Sales: set how many guides and tackle shops to look for, and where. Then ask Claude to "run prospecting"; every find comes to Approvals with its sources, and nobody is contacted.'],
   ['Brief me', 'On every contact: who they are, every visit and what was said, the samples they hold, and three talking points from the logs. Read it in the car before you walk in.'],

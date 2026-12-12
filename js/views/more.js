@@ -11,7 +11,8 @@ const DEPARTMENTS = [
   ["Owners' office", [
     ['#/approvals', 'Approvals', 'Drafts waiting for a yes or no', awaiting],
     ['#/briefings', 'Briefings', 'The Sunday briefing and other notes from the agents'],
-    ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"]]],
+    ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"],
+    ['#/status', 'System status', 'Whether the routines, digest, send gate and Muse are working']]],
   ['Sales', [
     ['#/samples', 'Samples out', 'Who holds samples, how long, and their feedback'],
     ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],

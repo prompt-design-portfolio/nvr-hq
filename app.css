@@ -285,3 +285,28 @@ ul.news li { margin: 6px 0; font-size: 15px; }
 .tour-card p { margin: 0 0 14px; }
 .tour-card .row { gap: 8px; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
+
+/* System status (12 Dec 2026). Colour is never alone: every card also has a
+   word label, and the line on Today says what it means. */
+.status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: var(--tap); padding: 10px 14px; margin-bottom: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); color: var(--white); text-decoration: none; }
+.status-line .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); flex: none; }
+.status-line[data-status="amber"] .dot { background: var(--gold); }
+.status-line[data-status="red"] .dot { background: var(--late); }
+.status-line[data-status="amber"], .status-line[data-status="red"] { border-color: currentColor; }
+.status-line[data-status="amber"] { color: var(--gold); }
+.status-line[data-status="red"] { color: var(--late); }
+.card.status { border-left-width: 6px; }
+.card.status[data-colour="green"] { border-left-color: var(--ok); }
+.card.status[data-colour="amber"] { border-left-color: var(--gold); }
+.card.status[data-colour="red"] { border-left-color: var(--late); }
+.card.status[data-colour="grey"] { border-left-color: var(--muted); }
+.card.status h3 { margin: 0; flex: 1; font-size: 16px; }
+.card.status .row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.card.status p { margin: 4px 0; }
+.card.status .indent { padding-left: 12px; }
+.card.status .next { margin-top: 8px; }
+.badge.st-green { color: var(--ok); border-color: var(--ok); }
+.badge.st-amber { color: var(--gold); border-color: var(--gold); }
+.badge.st-red { color: var(--late); border-color: var(--late); }
+.badge.st-grey { color: var(--muted); }

@@ -6,6 +6,7 @@ import { taskRow, forPerson, newTask } from './tasks.js';
 import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { newsCard } from '../tour.js';
+import { statusLine } from './status.js';
 import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
 import { latestSunday, briefingRow } from './briefings.js';
@@ -74,6 +75,7 @@ export function todayView(root, ctx) {
     waiting.length ? h('div.banner', { role: 'status' }, `${waiting.length} save${waiting.length > 1 ? 's' : ''} waiting to send. `, S.error === 'offline' ? 'No signal; they go when you are back online.' : 'Sending…') : null,
 
     newsCard(ctx.me, ctx),
+    statusLine(),
     h('section.hero', { 'aria-label': 'Countdown to launch' },
       h('div.count', left === null ? '?' : left >= 0 ? String(left) : 'Live'),
       h('div', left === null ? 'Launch date missing from data/launch/schedule.yaml' : left >= 0 ? `days to launch · ${niceDate(launch)} at the latest` : 'Launched'),

@@ -20,7 +20,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -524,6 +524,9 @@ export function data() {
     lab: { dyes: labRecs('dyes'), recipes: labRecs('recipes') },
     schedule: yamlFile('data/launch/schedule.yaml') || {},
     team: yamlFile('data/team.yaml') || {},
+    system: yamlFile('data/system/schedule.yaml'),
+    runs: recs(/^data\/system\/runs\/[^/]+\.md$/),
+    digests: recs(/^data\/digests\/[^/]+\.md$/),
     me: S.me,
   };
   return model;

@@ -335,6 +335,42 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // One record at the start and one at the end of each scheduled run (System
+  // status, 12 Dec 2026). Written only by tools/run-record.mjs. Counts and
+  // plain reasons only: no names, contact details or figures.
+  run: {
+    folder: 'data/system/runs',
+    fields: {
+      routine: { type: 'text', required: true, label: 'Routine' },
+      run: { type: 'text', required: true, label: 'Run' },
+      phase: { type: 'enum', required: true, values: ['start', 'end'], label: 'Start or end' },
+      started_at: { type: 'datetime', required: true, label: 'Started at' },
+      finished_at: { type: 'datetime', label: 'Finished at' },
+      finished: { type: 'bool', label: 'Finished every step' },
+      captures_filed: { type: 'count', label: 'Captures filed' },
+      approved_done: { type: 'count', label: 'Approved items carried out' },
+      briefings_written: { type: 'count', label: 'Briefings written' },
+      digests_sent: { type: 'count', label: 'Digests sent' },
+      refused: { type: 'list', label: 'Refused (approval: reason)' },
+      skipped: { type: 'list', label: 'Skipped, and why' },
+      settings_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Settings check' },
+      full_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Full check' },
+      muse_check: { type: 'enum', values: ['clear', 'warnings', 'not-run'], label: 'Muse check' },
+      muse_warnings: { type: 'list', label: 'Muse check warnings (kinds)' },
+      error: { type: 'text', label: 'Error, in plain words' },
+      recorded_by: { type: 'text', required: true, label: 'Recorded by' },
+      ...stamp,
+    },
+    check(r) {
+      const e = [];
+      const endOnly = ['finished_at', 'finished', 'captures_filed', 'approved_done', 'briefings_written', 'digests_sent', 'refused', 'skipped', 'settings_check', 'full_check', 'muse_check', 'muse_warnings', 'error'];
+      if (r.phase === 'start') for (const k of endOnly) if (r[k] !== undefined) e.push(`a start record has no ${k}`);
+      if (r.phase === 'end' && (r.finished === undefined || !r.finished_at)) e.push('an end record needs finished and finished_at');
+      if (r.phase === 'end' && r.finished === false && !r.error) e.push('a run that did not finish needs an error in plain words');
+      if (r.run && r.routine && !String(r.run).endsWith(`-${r.routine}`)) e.push('run must end with the routine');
+      return e;
+    },
+  },
   // The prospecting skill's settings (Corey, 12 Dec 2026): what a supervised
   // web research run looks for. One file, data/settings/prospecting.md, edited
   // by the owners in the hub (More, Sales, Prospecting); the skill
@@ -698,6 +734,7 @@ export function typeForPath(path) {
   if (/^data\/social\/drafts\/[^/]+\.md$/.test(path)) return 'approval';
   if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
   if (/^data\/settings\/prospecting\.md$/.test(path)) return 'prospecting';
+  if (/^data\/system\/runs\/\d{4}-\d{2}-\d{2}-\d{4}-[a-z-]+-(start|end)\.md$/.test(path)) return 'run';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';
   if (/^data\/social\/weekly\/\d{4}-\d{2}-\d{2}-(instagram|facebook)\.md$/.test(path)) return 'social-week';
