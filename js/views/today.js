@@ -9,6 +9,8 @@ import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
 import { latestSunday, briefingRow } from './briefings.js';
 import { openDrop } from './drops.js';
+import { openOrder } from './orders.js';
+import { orderAlerts, stockReadyDate } from '../mfg-core.js';
 
 export function todayView(root, ctx) {
   const d = data();
@@ -41,6 +43,14 @@ export function todayView(root, ctx) {
   const checks = (sched.checkpoints || []).filter(c => c.date >= t && c.date <= addDays(t, 45));
   const inWindow = x => x && x >= t && x <= addDays(t, 45);
   const drops = d.drops.filter(x => x.status !== 'cancelled' && x.status !== 'sold-out' && (inWindow(x.date) || inWindow(x.early_from)));
+
+  // Orders (shown to both owners): ships and arrivals in the next 7 days or
+  // late, payments due, and anything due after the stock-ready checkpoint.
+  const cname = id => d.contacts.find(c => c.id === id)?.name || id;
+  const mfg = orderAlerts(d.orders, t, { readyBy: stockReadyDate(sched), name: cname });
+  const mfgRow = a => { const o = d.orders.find(x => x.id === a.order);
+    return h('button.item', { type: 'button', 'data-alert': a.kind, onclick: () => o && openOrder(o) },
+      h('div.main', h('div.title', a.text), h(a.late ? 'div.sub.late' : 'div.sub', a.kind === 'after-ready' ? 'Later than the launch plan allows' : a.late ? 'Late' : a.kind === 'payment' ? 'Payment due' : 'This week'))); };
 
   const conflicts = S.queue.filter(o => o.conflict);
   const waiting = S.queue.filter(o => !o.conflict);
@@ -78,6 +88,7 @@ export function todayView(root, ctx) {
     ...section('Today', [...due.map(x => taskRow(x, { showOwner: false })), ...crmToday.map(c => contactRow(c, ctx, true))],
       late.length ? null : 'Nothing due today.'),
     ...section('This week and next', soon.map(x => taskRow(x, { showOwner: false }))),
+    ...section('Manufacturing', mfg.map(mfgRow)),
     ...section(`No owner yet · ${grabs.length}`, grabs.map(x => taskRow(x, { takeAs: ctx.me }))),
     ...section('Blocked', blocked.filter(x => !late.includes(x)).map(x => taskRow(x, { showOwner: false }))),
     ...section('Coming up', [...fixed.map(f => h('div.item', h('div.main', h('div.title', f.what), h('div.sub', niceDate(f.date, true) + (f.end ? ` to ${niceDate(f.end)}` : ''))), h('span.badge.gold', 'Fixed'))),

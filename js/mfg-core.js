@@ -136,3 +136,72 @@ export function toCsv(money) {
   ].map(q).join(','));
   return [CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
 }
+
+// ---- Orders and receiving ----
+
+const plusDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const OPEN_STATUSES = ['ordered', 'in-production', 'shipped'];
+export const isOpen = o => OPEN_STATUSES.includes(o.status);
+
+// The next free order number for a year: PO-2026-001, PO-2026-002 ...
+export function nextOrderNumber(orders, year) {
+  const n = orders.map(o => /^PO-(\d{4})-(\d+)$/.exec(o.number || '')).filter(m => m && m[1] === String(year)).map(m => Number(m[2]));
+  return `PO-${year}-${String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0')}`;
+}
+
+// The "Stock and packaging ready" checkpoint, read from the launch schedule.
+export function stockReadyDate(schedule) {
+  return (schedule?.fixed_dates || []).find(d => /^stock and packaging ready/i.test(String(d.what || '')))?.date || null;
+}
+
+// The key a line is matched on between an order and its deliveries.
+export const lineKey = l => [l.size || '', String(l.colour || '').trim().toLowerCase(), String(l.item || '').trim().toLowerCase(), l.unit || ''].join('|');
+export const lineName = l => [l.size, l.colour, l.item].filter(Boolean).join(' ') || 'line';
+
+// For each line of an order: ordered, received good, rejected, still to come.
+// Deliveries are matched to the order by its id and to lines by size, colour,
+// item and unit. A delivered line that matches no ordered line is listed too.
+export function receivedLines(order, deliveries) {
+  const out = new Map();
+  for (const l of order.lines || []) {
+    const k = lineKey({ ...l, unit: l.unit || 'bait' });
+    const cur = out.get(k) || { ...l, unit: l.unit || 'bait', ordered: 0, received: 0, rejected: 0, reasons: [], deliveries: [] };
+    cur.ordered += Number(l.qty) || 0; out.set(k, cur);
+  }
+  for (const d of deliveries.filter(d => d.order === order.id)) {
+    for (const l of d.lines || []) {
+      const k = lineKey(l);
+      const cur = out.get(k) || { size: l.size, colour: l.colour, item: l.item, unit: l.unit, ordered: 0, received: 0, rejected: 0, reasons: [], deliveries: [] };
+      cur.received += Number(l.received) || 0; cur.rejected += Number(l.rejected) || 0;
+      if (l.reason) cur.reasons.push(l.reason);
+      if (!cur.deliveries.includes(d.id)) cur.deliveries.push(d.id);
+      out.set(k, cur);
+    }
+  }
+  // received counts everything that arrived; rejected is part of it.
+  return [...out.values()].map(l => ({ ...l, good: l.received - l.rejected, to_come: Math.max(0, l.ordered - l.received) }));
+}
+
+// What Today shows about orders: ship dates and arrivals in the next 7 days
+// or late, payments due in the next 7 days or late (a payment is paid once it
+// is linked to a money entry), and open orders expected after the
+// stock-ready checkpoint. Each item: { order, kind, date, late, text }.
+export function orderAlerts(orders, today, { readyBy = null, name = id => id } = {}) {
+  const soon = plusDays(today, 7), out = [];
+  const who = o => `${o.number} (${name(o.contact)})`;
+  for (const o of orders) {
+    if (o.status === 'cancelled') continue;
+    if (['ordered', 'in-production'].includes(o.status) && o.ship_promised && o.ship_promised <= soon)
+      out.push({ order: o.id, kind: 'ship', date: o.ship_promised, late: o.ship_promised < today, text: `${who(o)}: promised to ship ${o.ship_promised}` });
+    if (isOpen(o) && o.arrive_expected && o.arrive_expected <= soon)
+      out.push({ order: o.id, kind: 'arrive', date: o.arrive_expected, late: o.arrive_expected < today, text: `${who(o)}: expected to arrive ${o.arrive_expected}` });
+    for (const [k, label] of [['deposit', 'Deposit'], ['balance', 'Balance']]) {
+      const p = o[k];
+      if (!p || p.money || !p.due || p.due > soon || o.status === 'quoted') continue;
+      out.push({ order: o.id, kind: 'payment', date: p.due, late: p.due < today, text: `${who(o)}: ${label.toLowerCase()} ${p.amount ? dollars(cents(p.amount)) + ' ' : ''}due ${p.due}` });
+    }
+    if (readyBy && isOpen(o) && o.arrive_expected && o.arrive_expected > readyBy)
+      out.push({ order: o.id, kind: 'after-ready', date: o.arrive_expected, late: true, text: `${who(o)}: expected ${o.arrive_expected}, after the stock-ready date ${readyBy}` });
+  }
+  return out.sort((a, b) => Number(b.late) - Number(a.late) || a.date.localeCompare(b.date));
+}

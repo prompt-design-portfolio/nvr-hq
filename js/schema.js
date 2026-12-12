@@ -432,6 +432,7 @@ export const TYPES = {
       photos: { type: 'list', label: 'Photos' },
       ...stamp,
     },
+    check: r => (r.lines || []).flatMap((l, i) => Number(l.rejected || 0) > Number(l.received || 0) ? [`lines line ${i + 1}: more rejected than arrived`] : []),
   },
   pour: {
     folder: 'data/stock/pours',

@@ -1,16 +1,17 @@
-// Manufacturing: quotes as given, samples, and (later) orders and receiving.
+// Manufacturing: quotes as given, samples, and orders with receiving (orders.js).
 // Owners enter everything here; agents only read. Nothing is filled in from
 // the plans or research: a field nobody has an answer for stays empty.
 import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, photoPicker } from '../util.js';
 import { data, save, photoUrl, freePath } from '../store.js';
 import { SAMPLE_STATUS } from '../schema.js';
+import { ordersTab } from './orders.js';
 import { dollars, moneyText, COMPARE_ROWS, compareCell, tierText, perBait } from '../mfg-core.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const clean = r => { for (const k of Object.keys(r)) if (r[k] === '' || r[k] === undefined || r[k] === null || (Array.isArray(r[k]) && !r[k].length)) delete r[k]; return r; };
 const vendors = () => data().contacts.filter(c => c.type === 'manufacturer' || c.type === 'packaging-vendor').sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
 export const contactName = id => data().contacts.find(c => c.id === id)?.name || id || '(no contact)';
-const TABS = { quotes: 'Quotes', samples: 'Samples' };
+const TABS = { quotes: 'Quotes', samples: 'Samples', orders: 'Orders' };
 // The comparison's cells, with dates written the way the rest of the app writes them.
 const cell = (q, k) => (k === 'date' || k === 'valid_until') && q[k] ? [niceDate(q[k], true)] : compareCell(q, k);
 
@@ -20,7 +21,7 @@ export function mfgView(root, ctx) {
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Manufacturing')),
     tabs.el,
-    ...(tab === 'quotes' ? quotesTab(ctx) : samplesTab(ctx)));
+    ...(tab === 'quotes' ? quotesTab(ctx) : tab === 'orders' ? ordersTab(ctx) : samplesTab(ctx)));
 }
 
 // ---- Quotes ----

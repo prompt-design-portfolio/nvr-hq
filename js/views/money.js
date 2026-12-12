@@ -96,7 +96,7 @@ const recentCategories = () => {
 
 // Add or edit one entry. Expense: amount, what, category, who paid, date and
 // a receipt photo, in that order, so it is quick one-handed.
-export function editEntry(r, direction = r?.direction || 'out', preset = {}) {
+export function editEntry(r, direction = r?.direction || 'out', preset = {}, onSaved = null) {
   sheet(close => {
     const me = data().me;
     const out = direction === 'out';
@@ -146,6 +146,7 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}) {
       const errs = await save(path, rec, { base, photos: shot, message: r ? 'Money: update an entry' : out ? 'Money: expense' : 'Money: money in' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       close(); toast(r ? 'Saved' : out ? 'Expense saved' : 'Saved');
+      if (onSaved) onSaved(stamp);
     };
     return [h('div.grab'), h('h3', r ? 'Edit entry' : out ? 'Add expense' : 'Money in'),
       h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); go(); } },

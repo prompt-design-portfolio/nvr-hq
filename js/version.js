@@ -1,1 +1,1 @@
-export const VERSION = '1.11.0-money';
+export const VERSION = '1.12.0-orders';

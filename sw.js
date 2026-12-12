@@ -2,11 +2,11 @@
 // Only the app itself is cached here, never data: data lives in the scrambled
 // store. Shows the copy on the phone at once and fetches a fresh copy in the
 // background, so an update arrives on the next open.
-const CACHE = 'nvr-hq-shell-v15';
+const CACHE = 'nvr-hq-shell-v16';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'fonts/unbounded-latin.woff2',
   'icons/icon-192.png', 'icons/apple-touch-icon.png', 'vendor/js-yaml.mjs',
   'js/app.js', 'js/util.js', 'js/schema.js', 'js/record.js', 'js/vault.js', 'js/github.js', 'js/store.js', 'js/merge.js', 'js/version.js',
-  'js/views/gate.js', 'js/views/today.js', 'js/views/crm.js', 'js/views/tasks.js', 'js/views/capture.js', 'js/views/more.js', 'js/views/products.js', 'js/views/guide.js', 'js/markdown.js', 'js/views/approvals.js', 'js/views/waitlist.js', 'js/views/drops.js', 'js/views/lab.js', 'js/views/briefings.js', 'js/views/library.js', 'js/library-search.js', 'js/views/scorecard.js', 'js/scorecard-core.js', 'js/mfg-core.js', 'js/views/mfg.js', 'js/views/money.js',
+  'js/views/gate.js', 'js/views/today.js', 'js/views/crm.js', 'js/views/tasks.js', 'js/views/capture.js', 'js/views/more.js', 'js/views/products.js', 'js/views/guide.js', 'js/markdown.js', 'js/views/approvals.js', 'js/views/waitlist.js', 'js/views/drops.js', 'js/views/lab.js', 'js/views/briefings.js', 'js/views/library.js', 'js/library-search.js', 'js/views/scorecard.js', 'js/scorecard-core.js', 'js/mfg-core.js', 'js/views/mfg.js', 'js/views/money.js', 'js/views/orders.js',
   'vendor/three.min.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

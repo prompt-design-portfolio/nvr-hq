@@ -80,7 +80,7 @@ export function sheet(build, { full = false } = {}) {
   back.addEventListener('click', close);
   document.addEventListener('keydown', esc);
   window.addEventListener('hashchange', close);
-  panel.append(...[].concat(build(close)));
+  fill(panel, build(close));
   document.body.append(back, panel);
   const first = panel.querySelector('[autofocus]');
   if (first) setTimeout(() => first.focus(), 50);
