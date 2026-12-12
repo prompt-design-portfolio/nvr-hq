@@ -29,6 +29,24 @@ export function mondayOf(d) {
 const day = v => (typeof v === 'string' ? v.slice(0, 10) : '');
 const byDateThenPath = (a, b) => (day(a.date) + (a.path || '')).localeCompare(day(b.date) + (b.path || ''));
 
+// Muse's weekly figures (data/social/weekly/<Monday>-<platform>.md) fill the
+// week's Instagram figures so nobody types them. A figure Muse gave wins; one
+// it did not give falls back to what an owner typed, or stays missing.
+export function withSocial(numbers = [], socialWeeks = []) {
+  const out = numbers.map(r => ({ ...r }));
+  for (const w of socialWeeks) {
+    if (w.platform !== 'instagram' || !w.week) continue;
+    const path = `data/scorecard/${w.week}.md`;
+    let r = out.find(x => x.path === path);
+    if (!r) { r = { path, week: w.week, source: `Muse (${w.path})` }; out.push(r); }
+    const took = [];
+    if (typeof w.new_followers === 'number') { r.followers_instagram = w.new_followers; took.push('new Instagram followers'); }
+    if (w.best_post) { r.best_post = w.best_post; took.push('best post'); }
+    if (took.length) r.social_from = `${took.join(' and ')} from Muse, ${w.path} (${w.source})`;
+  }
+  return out;
+}
+
 // The figures an owner types in for one week, with missing ones marked.
 export function weekFigures(n) {
   const get = k => (n && typeof n[k] === 'number' ? n[k] : MISSING);
@@ -77,9 +95,16 @@ export function scorecardFrom(brain, anyDate, today = marylandToday()) {
 
   // Figures only a person or an outside system knows: data/scorecard/<monday>.md
   const numPath = `data/scorecard/${monday}.md`;
-  const n = (brain.numbers || []).find(r => r.path === numPath) || null;
-  if (n) out.sources.push(numPath);
-  out.sales = { ...weekFigures(n), figures_from: n ? (n.source || MISSING) : `no file ${numPath} yet` };
+  const socialWeeks = brain.socialWeeks || [];
+  const n = withSocial(brain.numbers || [], socialWeeks).find(r => r.path === numPath) || null;
+  const typed = (brain.numbers || []).some(r => r.path === numPath);
+  if (typed) out.sources.push(numPath);
+  out.sales = { ...weekFigures(n), figures_from: typed ? (n.source || MISSING) : `no file ${numPath} yet` };
+  if (n?.social_from) out.sales.social_from = n.social_from;
+  // Everything Muse gave for the week, per platform, with its source.
+  out.social = socialWeeks.filter(w => w.week === monday).map(w => ({ platform: w.platform, file: w.path, source: w.source,
+    ...Object.fromEntries(['followers', 'new_followers', 'reach', 'profile_visits', 'posts', 'best_post'].map(k => [k, w[k] ?? MISSING])) }));
+  for (const w of out.social) out.sources.push(w.file);
 
   // Production and stock come from the stock entries when there are any, so
   // they are not typed twice: they replace the typed figures.

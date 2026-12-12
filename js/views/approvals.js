@@ -62,6 +62,16 @@ export function awaitingFor(me) {
     .sort((a, b) => (a.drafted_at || a.updated_at).localeCompare(b.drafted_at || b.updated_at));
 }
 
+// What Muse did with an approved post: its result file, if any, and whether
+// the post's time has passed by more than an hour with no result.
+export function postResult(a) {
+  if (a.kind !== 'post') return null;
+  const stem = String(a.path || '').replace(/\.md$/, '');
+  return data().socialResults.find(r => [stem, `${stem}.md`, a.id].includes(String(r.approval || ''))) || null;
+}
+export const postOverdue = a => a.kind === 'post' && a.status === 'approved' && a.post_at && !postResult(a)
+  && Date.now() > Date.parse(a.post_at) + 60 * 60 * 1000;
+
 const invalid = a => { const { path, id, pending, body, ...f } = a; return validate('approval', f).length > 0; };
 export function approvalRow(a) {
   const sub = [`${APPROVAL_KINDS[a.kind] || a.kind} to ${a.to}`, ` · drafted by ${a.drafted_by}`];
@@ -72,7 +82,10 @@ export function approvalRow(a) {
     a.status === 'awaiting' ? h('span.badge.gold', 'Decide')
       // A file edited by hand that breaks the rules (say "approved" with no one
       // named) is never shown as approved.
-      : invalid(a) ? h('span.badge.late', 'Needs fixing') : h('span.badge', APPROVAL_STATUS[a.status]));
+      : invalid(a) ? h('span.badge.late', 'Needs fixing')
+      : postOverdue(a) ? h('span.badge.late', 'Not posted')
+      : postResult(a) ? h('span.badge', 'Posted')
+      : h('span.badge', APPROVAL_STATUS[a.status]));
 }
 
 export function approvalsView(root, ctx) {
@@ -155,6 +168,10 @@ export function openApproval(a) {
       add('Status', APPROVAL_STATUS[a.status] + (a.decided_by ? ` by ${a.decided_by}, ${when(a.decided_at)}` : ''));
       add('Note', a.decision_note);
       if (a.status === 'done') add('Carried out', `${a.done_by || ''} ${when(a.done_at)}`.trim());
+      const res = postResult(a);
+      if (res) { kv.push(h('dt', 'Posted'), h('dd', { 'data-posted': '' }, `By Muse, ${when(res.posted_at)} · `, ...linked(res.link))); }
+      if (postOverdue(a)) kv.push(h('dt', 'Not posted'), h('dd.late', { 'data-overdue': '' }, `Its time (${when(a.post_at)}) has passed and Muse has not recorded posting it. Ask Muse, or undo the decision.`));
+      if (res && String(res.caption || '').trim() !== String(a.body || '').trim()) kv.push(h('dt', 'Caption'), h('dd.late', 'What Muse recorded posting differs from what was approved. The daily check lists it.'));
       if (a.status === 'done' && a.done_note) add('What was done', a.done_note);
       const actions = a.status === 'awaiting'
         ? h('div.stack',

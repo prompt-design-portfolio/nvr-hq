@@ -6,7 +6,7 @@
 import { h, fill, icon, toast, sheet, plainDate } from '../util.js';
 import { data, save } from '../store.js';
 import { TYPES } from '../schema.js';
-import { MISSING, scorecardFrom, trend, mondayOf, addDays, marylandToday } from '../scorecard-core.js';
+import { MISSING, scorecardFrom, trend, withSocial, mondayOf, addDays, marylandToday } from '../scorecard-core.js';
 
 const put = (el, ...kids) => { el.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false)); return el; };
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
@@ -16,6 +16,7 @@ function brain() {
   return {
     schedule: d.schedule,
     numbers: d.numbers,
+    socialWeeks: d.socialWeeks,
     waitlist: d.waitlist,
     contacts: d.contacts.map(c => ({ ...c, logs: c.history })),
     recipes: d.lab.recipes,
@@ -76,7 +77,7 @@ export function scorecardView(root, ctx) {
   // Waiting list size at the end of each of the last eight weeks.
   const wlTrend = [];
   for (let i = 7; i >= 0; i--) { const m = addDays(week, -7 * i); wlTrend.push({ week: m, value: scorecardFrom(b, m, today).waitlist.total }); }
-  const packs = trend(b.numbers, 'packs_total', week);
+  const packs = trend(withSocial(b.numbers, b.socialWeeks), 'packs_total', week);
 
   const row = (label, v) => [h('dt', label), h('dd', v)];
   fill(root,
@@ -112,6 +113,7 @@ export function scorecardView(root, ctx) {
       row('New Instagram followers', show(T.followers_instagram)),
       row('New TikTok followers', show(T.followers_tiktok)),
       row('Best post', show(T.best_post)),
+      T.social_from ? row('Instagram figures from', T.social_from) : null,
       row('Ad spend', show(T.ad_spend, money)),
       row('Sales from ads', show(T.ad_sales, money)),
       row('Faulty-bait reports', show(T.faulty_reports)),
@@ -125,10 +127,10 @@ export function scorecardView(root, ctx) {
     h('h2', 'Last eight weeks'),
     h('div.charts',
       bars('Packs sold', packs),
-      bars('Revenue', trend(b.numbers, 'revenue', week), money),
+      bars('Revenue', trend(withSocial(b.numbers, b.socialWeeks), 'revenue', week), money),
       bars('Waiting list', wlTrend),
-      bars('New Instagram followers', trend(b.numbers, 'followers_instagram', week)),
-      bars('New TikTok followers', trend(b.numbers, 'followers_tiktok', week))),
+      bars('New Instagram followers', trend(withSocial(b.numbers, b.socialWeeks), 'followers_instagram', week)),
+      bars('New TikTok followers', trend(withSocial(b.numbers, b.socialWeeks), 'followers_tiktok', week))),
     h('p.small.muted', 'A "?" is a week with no figure entered. It is missing, not zero.'),
   );
 }

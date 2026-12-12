@@ -1,1 +1,1 @@
-export const VERSION = '1.14.0-muse';
+export const VERSION = '1.15.0';
