@@ -18,6 +18,7 @@ import { labView, designsView, closeTool } from './views/lab.js';
 import { libraryView } from './views/library.js';
 import { scorecardView } from './views/scorecard.js';
 import { mfgView } from './views/mfg.js';
+import { moneyView } from './views/money.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -59,6 +60,7 @@ function render(opts = {}) {
   else if (screen === 'designs') designsView(main, ctx);
   else if (screen === 'scorecard') scorecardView(main, ctx);
   else if (screen === 'mfg') mfgView(main, ctx);
+  else if (screen === 'money') moneyView(main, ctx);
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else todayView(main, ctx);
   const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock'].includes(screen)) ? 'page' : null }, icon(name), label);

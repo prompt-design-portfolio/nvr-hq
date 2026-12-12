@@ -1,1 +1,1 @@
-export const VERSION = '1.10.0-quotes';
+export const VERSION = '1.11.0-money';

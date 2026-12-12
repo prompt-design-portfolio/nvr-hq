@@ -255,3 +255,15 @@ table.compare { border-collapse: collapse; font-size: 14px; min-width: 100%; }
 table.compare th, table.compare td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; min-width: 130px; }
 table.compare thead th { color: var(--gold); position: sticky; top: 0; background: var(--black); }
 table.compare tbody th { color: var(--muted); font-weight: 500; min-width: 110px; position: sticky; left: 0; background: var(--black); }
+
+/* Money */
+.figures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 12px 0; }
+.figure { text-align: left; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-height: 64px; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; font-weight: normal; }
+.big-num { font-family: Unbounded, system-ui, sans-serif; font-size: 1.35rem; margin: 2px 0; }
+.amount { font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 8px; }
+.amount.in { color: var(--gold); }
+.split { margin: 4px 0 8px; }
+.big-input { font-size: 1.6rem; }
+label.check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: normal; }
+label.check input { width: 22px; height: 22px; }
+.chips.scroll-x { flex-wrap: nowrap; }

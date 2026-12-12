@@ -1,0 +1,190 @@
+// Money: expenses with receipt photos, money in, the ledger with filters,
+// totals and the 50/50 split, and a CSV for the accountant. Owners enter
+// these; agents only read them. No bank connection, no tax calculation.
+import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, photoPicker } from '../util.js';
+import { data, save, photoUrl, freePath } from '../store.js';
+import { MONEY_CATEGORIES, PAID_BY, MONEY_FROM, IN_KINDS, TAX_FLAGS } from '../schema.js';
+import { cents, dollars, moneyText, ledger, moneyTotals, defaultFlags, toCsv, monthOf } from '../mfg-core.js';
+import { contactName } from './mfg.js';
+
+const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
+const clean = r => { for (const k of Object.keys(r)) if (r[k] === '' || r[k] === undefined || r[k] === null || (Array.isArray(r[k]) && !r[k].length)) delete r[k]; return r; };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthName = m => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const amt = r => dollars(cents(r.amount));
+
+function row(r) {
+  const sign = r.direction === 'in' ? '+' : '';
+  const who = r.direction === 'out' ? (r.paid_by === 'Business' ? 'paid by the business' : `paid by ${r.paid_by}`) : `from ${(MONEY_FROM[r.from] || r.from).replace(/^A /, 'a ')}`;
+  const kind = r.direction === 'out' ? MONEY_CATEGORIES[r.category] : IN_KINDS[r.in_kind];
+  return h('button.item', { type: 'button', 'data-money': r.id, onclick: () => openEntry(r) },
+    h('div.main', h('div.title', r.what), h('div.sub', [niceDate(r.date), kind, who].filter(Boolean).join(' · '), r.receipt ? ' · receipt' : '', (r.flags || []).length ? ' · tax flag' : '', r.pending ? ' · waiting to send' : '')),
+    h('span.amount' + (r.direction === 'in' ? '.in' : ''), sign + amt(r)));
+}
+
+// A figure with the entries behind it: tap to see the sum.
+function figure(label, f, sub) {
+  return h('button.figure', { type: 'button', onclick: () => showSum(label, f) },
+    h('div.small.muted', label), h('div.big-num', dollars(f.cents)), sub ? h('div.small.muted', sub) : null);
+}
+function showSum(label, f) {
+  const recs = data().money.filter(r => f.entries.includes(r.id));
+  sheet(close => [h('div.row', h('h3.grow', label), h('button.ghost', { type: 'button', onclick: close }, 'Close')),
+    h('p', `${dollars(f.cents)} = ${recs.length ? recs.map(amt).join(' + ') : 'no entries'}`),
+    recs.length ? h('div.list', ...recs.map(r => { const b = row(r); b.onclick = () => { close(); openEntry(r); }; return b; })) : h('p.empty', 'No entries yet.')], { full: true });
+}
+
+export function moneyView(root, ctx) {
+  const all = data().money;
+  const t = today();
+  const T = moneyTotals(all, t);
+  const months = [...new Set(all.map(r => monthOf(r.date)))].sort().reverse();
+  const filter = { month: ctx.month || '', category: ctx.category || '', who: ctx.who || '', q: ctx.q || '' };
+  const list = ledger(all, filter);
+  const search = h('input', { type: 'search', value: filter.q, placeholder: 'Search the ledger', 'aria-label': 'Search the ledger',
+    oninput: e => { ctx.remember({ q: e.target.value }); drawList(e.target.value); } });
+  const listBox = h('div');
+  const drawList = q => {
+    const l = ledger(all, { ...filter, q });
+    listBox.replaceChildren(l.length ? h('div.list', ...l.map(row)) : h('p.empty', all.length ? 'Nothing matches.' : 'No entries yet.'),
+      l.length ? h('button.wide', { type: 'button', style: 'margin-top:12px', onclick: () => exportCsv(l, filter) }, `Export ${l.length === all.length ? 'the whole ledger' : `these ${l.length} entries`} as CSV`) : null);
+  };
+  drawList(filter.q);
+  const S = T.split, O = T.owners;
+  const pick = (opts, key, label) => { const g = chipGroup(opts, filter[key] || null, v => ctx.go({ [key]: v || '' }), { allowNone: true, label }); g.el.classList.add('scroll-x'); return g; };
+  fill(root,
+    h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Money')),
+    h('div.row', h('button.primary.big.grow', { type: 'button', onclick: () => editEntry(null, 'out') }, icon('plus'), 'Add expense'),
+      h('button.big', { type: 'button', onclick: () => editEntry(null, 'in') }, 'Money in')),
+    h('div.figures',
+      figure(`Spent in ${MONTHS[Number(T.month.slice(5, 7)) - 1]}`, T.spent_this_month),
+      figure('Spent to date', T.spent_to_date)),
+    h('h2', 'Put in by each owner'),
+    h('div.figures', ...['Corey', 'James'].map(o => figure(o, O[o].total, `${dollars(O[o].cash.cents)} cash, ${dollars(O[o].paid_personally.cents)} paid personally`))),
+    h('p.split', S.ahead ? `${S.ahead} has put in ${dollars(S.difference)} more than ${S.behind}. For 50/50, ${S.behind} would put in ${dollars(S.difference)} more.` : 'Even: both owners have put in the same.'),
+    T.paid_by_business.entries.length ? h('p.small.muted', `Paid from the business: ${dollars(T.paid_by_business.cents)}.`) : null,
+    Object.keys(T.by_category).length ? [h('h2', 'Spent by category, to date'),
+      h('div.list', ...Object.entries(T.by_category).map(([k, f]) => h('button.item', { type: 'button', onclick: () => ctx.go({ category: k }) },
+        h('div.main', h('div.title', MONEY_CATEGORIES[k] || k)), h('span.amount', dollars(f.cents)))))] : null,
+    h('h2', 'Ledger'),
+    search,
+    months.length ? h('div.scroll-x', { role: 'group', 'aria-label': 'Month' }, ...['', ...months].map(m => h('button.chip', { type: 'button', 'aria-pressed': String((filter.month || '') === m), onclick: () => ctx.go({ month: m }) }, m ? monthName(m) : 'All months'))) : null,
+    h('label', 'Category'), pick(MONEY_CATEGORIES, 'category', 'Category').el,
+    h('label', 'Who paid, or who it came from'), pick({ Corey: 'Corey', James: 'James', Business: 'The business', Customer: 'A customer' }, 'who', 'Who').el,
+    listBox);
+}
+
+function exportCsv(list, filter) {
+  const name = `nvr-ledger${filter.month ? '-' + filter.month : ''}-${today()}.csv`;
+  const blob = new Blob([toCsv(list)], { type: 'text/csv' });
+  const file = typeof File === 'function' ? new File([blob], name, { type: 'text/csv' }) : null;
+  // On a phone, share the file (to email, Drive, Files); elsewhere download it.
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: name }).catch(() => {});
+    return;
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  toast(`Saved ${name}`);
+}
+
+const recentCategories = () => {
+  const seen = [];
+  for (const r of [...data().money].sort((a, b) => b.date.localeCompare(a.date))) if (r.category && !seen.includes(r.category)) seen.push(r.category);
+  return [...seen.slice(0, 4), ...Object.keys(MONEY_CATEGORIES).filter(k => !seen.slice(0, 4).includes(k))];
+};
+
+// Add or edit one entry. Expense: amount, what, category, who paid, date and
+// a receipt photo, in that order, so it is quick one-handed.
+export function editEntry(r, direction = r?.direction || 'out', preset = {}) {
+  sheet(close => {
+    const me = data().me;
+    const out = direction === 'out';
+    const amount = h('input.big-input', { inputmode: 'decimal', value: r?.amount || preset.amount || '', 'aria-label': 'Amount in dollars', placeholder: '$0.00', autofocus: !r });
+    const what = h('input', { value: r?.what || preset.what || (out ? '' : 'Owner contribution'), 'aria-label': 'What it was for', placeholder: out ? 'e.g. Plastisol, 1 gallon' : '' });
+    const cats = Object.fromEntries(recentCategories().map(k => [k, MONEY_CATEGORIES[k]]));
+    const flagBoxes = Object.entries(TAX_FLAGS).map(([k, label]) => { const c = h('input', { type: 'checkbox', value: k }); return { k, c, el: h('label.check', c, ' ', label) }; });
+    let touched = !!r; // once the owner ticks or unticks, stop pre-ticking
+    const refreshFlags = () => {
+      if (touched) return;
+      const d = defaultFlags({ direction, category: category?.value, in_kind: kind?.value, order: order?.value?.trim() }, { orders: data().orders, quotes: data().quotes });
+      for (const f of flagBoxes) f.c.checked = d.includes(f.k);
+    };
+    const category = out ? chipGroup(cats, r?.category || preset.category || null, refreshFlags, { label: 'Category' }) : null;
+    const paid = out ? chipGroup(PAID_BY, r?.paid_by || me, null, { label: 'Who paid' }) : null;
+    const kind = out ? null : chipGroup(IN_KINDS, r?.in_kind || 'contribution', v => { if (!r && v !== 'contribution' && what.value === 'Owner contribution') what.value = ''; refreshFlags(); }, { label: 'Kind' });
+    const from = out ? null : chipGroup(MONEY_FROM, r?.from || me, null, { label: 'From' });
+    const date = h('input', { type: 'date', value: r?.date || today(), 'aria-label': 'Date' });
+    const receipt = photoPicker(r?.receipt ? [r.receipt] : [], { label: r?.receipt ? 'Replace the receipt' : 'Receipt photo', photoUrl });
+    const item = h('input', { value: r?.item || '', 'aria-label': 'Item', placeholder: 'e.g. plastisol', list: 'item-options' });
+    const qty = h('input', { inputmode: 'decimal', value: r?.quantity || '', 'aria-label': 'Quantity' });
+    const unit = h('input', { value: r?.unit || '', 'aria-label': 'Unit', placeholder: 'e.g. gallon' });
+    const order = h('input', { value: r?.order || preset.order || '', 'aria-label': 'Order number', placeholder: 'e.g. PO-2026-001', oninput: refreshFlags });
+    const notes = h('textarea', { rows: 3, 'aria-label': 'Notes' }, r?.body || '');
+    for (const f of flagBoxes) { f.c.checked = (r?.flags || []).includes(f.k); f.c.onchange = () => { touched = true; }; }
+    refreshFlags();
+    const items = [...new Set([...data().money.map(x => x.item), ...data().pours.flatMap(p => (p.supplies || []).map(s => s.item))].filter(Boolean))];
+    const err = h('p.field-error', { role: 'alert' });
+    const go = async () => {
+      const a = moneyText(amount.value);
+      if (!a || !(cents(a) > 0)) { err.textContent = 'Type the amount, like 24.99.'; amount.focus(); return; }
+      if (!what.value.trim()) { err.textContent = 'Say what it was for.'; what.focus(); return; }
+      if (out && !category.value) { err.textContent = 'Choose a category.'; return; }
+      if (qty.value.trim() && !item.value.trim()) { err.textContent = 'Say which item the quantity is for.'; return; }
+      if (item.value.trim() && !/^\d+(\.\d{1,4})?$/.test(qty.value.trim())) { err.textContent = 'Give the quantity as a number, like 1 or 2.5.'; return; }
+      const base = r ? strip(r) : null;
+      const path = r ? r.path : freePath('data/money', `${fileStamp()}-${me.toLowerCase()}`);
+      const stamp = path.split('/').pop().replace(/\.md$/, '');
+      const shot = receipt.files('data/money/receipts', stamp).slice(-1).map(p => ({ ...p, path: `data/money/receipts/${stamp}${r?.receipt ? '-' + Date.now() : ''}.jpg` }));
+      const rec = clean({ ...(base || {}), direction, amount: a, date: date.value, what: what.value.trim(),
+        category: out ? category.value : undefined, paid_by: out ? paid.value : undefined,
+        from: out ? undefined : from.value, in_kind: out ? undefined : kind.value,
+        item: item.value.trim(), quantity: item.value.trim() ? qty.value.trim() : '', unit: item.value.trim() ? unit.value.trim() : '',
+        order: order.value.trim(), flags: flagBoxes.filter(f => f.c.checked).map(f => f.k),
+        receipt: shot[0]?.path || r?.receipt, body: notes.value.trim() });
+      for (const k of ['category', 'paid_by', 'from', 'in_kind']) if (rec[k] === undefined) delete rec[k];
+      const errs = await save(path, rec, { base, photos: shot, message: r ? 'Money: update an entry' : out ? 'Money: expense' : 'Money: money in' });
+      if (errs.length) { err.textContent = errs.join('; '); return; }
+      close(); toast(r ? 'Saved' : out ? 'Expense saved' : 'Saved');
+    };
+    return [h('div.grab'), h('h3', r ? 'Edit entry' : out ? 'Add expense' : 'Money in'),
+      h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); go(); } },
+        h('label', 'Amount'), amount,
+        h('label', out ? 'What it was for' : 'What'), what,
+        out ? [h('label', 'Category'), category.el, h('label', 'Who paid'), paid.el] : [h('label', 'Kind'), kind.el, h('label', 'From'), from.el],
+        h('label', 'Date'), date,
+        h('label', 'Receipt'), receipt.el,
+        h('details', h('summary', 'More: supply item, order, tax flags, notes'),
+          h('datalist#item-options', ...items.map(v => h('option', { value: v }))),
+          h('label', 'Supply or packaging item (for cost per pack)'), item,
+          h('div.row', h('div.grow', h('label', 'Quantity'), qty), h('div.grow', h('label', 'Unit'), unit)),
+          h('label', 'Order it belongs to'), order,
+          h('label', 'Tax flags (flags only, nothing is calculated)'), ...flagBoxes.map(f => f.el),
+          h('label', 'Notes'), notes),
+        err,
+        h('div.sheet-actions.row',
+          h('button.grow', { type: 'button', onclick: close }, 'Cancel'),
+          h('button.primary.grow', { type: 'submit' }, 'Save')))];
+  }, { full: true });
+}
+
+export function openEntry(r) {
+  sheet(close => {
+    const kv = [];
+    const add = (k, v) => v && kv.push(h('dt', k), h('dd', v));
+    add('Amount', `${r.direction === 'in' ? 'In: ' : 'Out: '}${amt(r)}`);
+    add('Date', niceDate(r.date, true)); add('What', r.what);
+    add('Category', MONEY_CATEGORIES[r.category]); add('Who paid', PAID_BY[r.paid_by]);
+    add('From', MONEY_FROM[r.from]); add('Kind', IN_KINDS[r.in_kind]);
+    add('Item', r.item && `${r.quantity || '?'} ${r.unit || ''} ${r.item}`.replace(/\s+/g, ' '));
+    add('Order', r.order); add('Contact', r.contact && contactName(r.contact));
+    add('Tax flags', (r.flags || []).map(f => TAX_FLAGS[f]).join('; '));
+    add('Entered', `${r.updated_by}, ${niceDate(r.updated_at.slice(0, 10))}`);
+    const img = r.receipt ? h('img.photo-thumb', { alt: 'Receipt' }) : null;
+    if (img) photoUrl(r.receipt).then(u => { if (u) { img.src = u; img.onclick = () => window.open(u, '_blank'); } }).catch(() => {});
+    return [h('div.row', h('div.grow'), h('button.ghost', { type: 'button', onclick: close, 'aria-label': 'Close' }, 'Close')),
+      h('h3', r.what), h('dl.kv.card', ...kv), img,
+      r.body ? h('p', { style: 'white-space:pre-wrap' }, r.body) : null,
+      h('div.sheet-actions.stack', h('button.primary.wide', { type: 'button', onclick: () => { close(); editEntry(r); } }, 'Edit'))];
+  }, { full: true });
+}
