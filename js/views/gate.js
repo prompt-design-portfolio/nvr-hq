@@ -77,7 +77,7 @@ export function unlockScreen(root, onDone) {
   })));
 }
 
-function pinPad({ title, lead, onPin, extra }) {
+export function pinPad({ title, lead, onPin, extra }) {
   let pin = '', busy = false;
   const dots = h('div.pin-dots', { 'aria-hidden': 'true' });
   const msg = h('p.field-error', { role: 'alert', style: 'text-align:center;min-height:22px' });

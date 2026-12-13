@@ -44,6 +44,7 @@ export function waitlistView(root, ctx) {
       ...tally('Colour wanted', counts(waiting, 'colour'))),
     h('div.stack', { style: 'margin-top:14px' },
       h('button.primary.big.wide', { type: 'button', onclick: () => editPerson(null, ctx.me) }, icon('plus'), 'Add a person'),
+      h('a.btn.wide', { href: '#/events', 'data-show-mode': '' }, 'Show mode: sign-ups at an event'),
       h('button.wide', { type: 'button', onclick: () => pasteStore(ctx.me) }, 'Paste from the store')),
     h('div', { style: 'height:14px' }),
     all.length ? search : null,
@@ -164,6 +165,10 @@ export function planImport(text, existing) {
 function pasteStore(me) {
   sheet(close => {
     const box = h('textarea', { rows: 8, 'aria-label': 'Pasted export', placeholder: 'Paste the CSV here' });
+    // Sign-ups from the store's password page at an event count for that event.
+    const events = data().events;
+    const eventSel = h('select', { 'aria-label': 'From an event' }, h('option', { value: '' }, 'Not from an event'),
+      ...events.map(e => h('option', { value: e.path.split('/').pop().replace(/\.md$/, '') }, `${e.name} (${niceDate(e.date)})`)));
     const out = h('div');
     let plan = null;
     const check = () => {
@@ -187,6 +192,8 @@ function pasteStore(me) {
       let n = 0;
       for (const p of plan.add) {
         const rec = { ...p, source: 'store', consent: 'store-form', date: d, status: 'waiting', by: me };
+        if (eventSel.value) rec.event = eventSel.value;
+        if (rec.email) rec.consent_email = 'yes';
         const errs = await save(pathFor(`-${String(++n).padStart(3, '0')}`), rec, { message: 'Waiting list: add a person from the store' });
         if (errs.length) { toast(`Stopped after ${n - 1}: ${errs[0]}`); return; }
       }
@@ -194,7 +201,8 @@ function pasteStore(me) {
     };
     return [h('div.grab'), h('h3', 'Paste from the store'),
       h('p.small.muted', 'In Shopify: Customers, Export, as a CSV file. Open the file, copy everything and paste it here. Nothing is changed in the store.'),
-      box, h('button.wide', { type: 'button', style: 'margin-top:10px', onclick: check }, 'Check it'), out,
+      box, events.length ? [h('label', 'Signed up at an event? (optional)'), eventSel] : null,
+      h('button.wide', { type: 'button', style: 'margin-top:10px', onclick: check }, 'Check it'), out,
       h('div.sheet-actions', h('button.wide', { type: 'button', onclick: close }, 'Cancel'))];
   });
 }

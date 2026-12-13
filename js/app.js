@@ -33,6 +33,9 @@ import { bayView } from './views/bay.js';
 import { marketingView } from './views/marketing.js';
 import { improveView } from './views/improve.js';
 import { feedbackButton, watchProblems } from './views/feedback.js';
+import { eventsView, showActive, showScreen } from './views/show.js';
+import { mileageView } from './views/mileage.js';
+import { checkAlerts } from './alerts.js';
 
 const root = document.getElementById('root');
 const LOCK_AFTER_MS = 10 * 60 * 1000;
@@ -47,6 +50,12 @@ function parseHash() {
 }
 
 function render(opts = {}) {
+  // Show mode: nothing but the sign-up form until the owner's PIN.
+  if (showActive() && !store.state().authError) {
+    closeTool();
+    if (location.hash !== '#/show') history.replaceState(null, '', '#/show');
+    if (showScreen(root, me)) return;
+  }
   const { parts, params } = parseHash();
   const screen = parts[0];
   // The lab and viewers sit in their own layer; leaving them closes it.
@@ -85,6 +94,8 @@ function render(opts = {}) {
   else if (screen === 'bay') bayView(main, ctx);
   else if (screen === 'marketing') marketingView(main, ctx);
   else if (screen === 'improve') improveView(main, ctx);
+  else if (screen === 'events') eventsView(main, ctx, parts[1]);
+  else if (screen === 'mileage') mileageView(main, ctx);
   // Home-screen shortcuts and things shared from other apps (Corey, 13 Dec
   // 2026): Today, with the form open.
   else if (screen === 'do') { history.replaceState(null, '', '#/today'); todayView(main, ctx); setTimeout(() => doAction(parts[1]), 0); }
@@ -94,7 +105,7 @@ function render(opts = {}) {
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
   else if (screen === 'search') searchView(main, ctx);
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing', 'improve', 'agents', 'bay'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing', 'improve', 'agents', 'bay', 'events', 'mileage'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
@@ -160,8 +171,8 @@ async function doAction(what) {
 }
 
 // The count of approvals waiting for this owner on the app's icon, where the
-// phone allows it (see the user guide: not on Android, and on iPhone only if
-// the app may show notifications, which NVR HQ does not ask for).
+// phone allows it (see the user guide: not on Android, and on iPhone only
+// once the owner allows NVR HQ's alerts, in More, Alerts).
 function updateBadge() {
   try {
     const n = awaitingFor(me).length;
@@ -188,6 +199,7 @@ async function signedIn(session) {
     // Not while someone is typing in a search box either: it would close the keyboard.
     if (!document.querySelector('.sheet') && document.activeElement?.type !== 'search') render({ keepScroll: true });
     updateBadge();
+    checkAlerts(me);
   });
   window.addEventListener('hashchange', () => { if (location.hash !== lastHash) { lastHash = location.hash; render({ keepScroll: false }); } });
   render();

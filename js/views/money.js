@@ -56,6 +56,7 @@ export function moneyView(root, ctx) {
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Money')),
     h('div.row', h('button.primary.big.grow', { type: 'button', onclick: () => editEntry(null, 'out') }, icon('plus'), 'Add expense'),
       h('button.big', { type: 'button', onclick: () => editEntry(null, 'in') }, 'Money in')),
+    h('a.btn.wide', { href: '#/mileage', 'data-mileage-link': '', style: 'margin-top:10px' }, 'Mileage'),
     !T.entries ? h('p.empty', all.length ? 'No entries dated today or earlier yet.' : 'No money entries yet, so nothing is recorded: the totals appear after the first entry.') : [h('div.figures',
       figure(`Spent in ${MONTHS[Number(T.month.slice(5, 7)) - 1]}`, T.spent_this_month),
       figure('Spent to date', T.spent_to_date)),

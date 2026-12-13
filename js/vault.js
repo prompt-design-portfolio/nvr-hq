@@ -32,6 +32,8 @@ export async function open(key, box) {
 }
 
 export const hasVault = () => !!localStorage.getItem(VAULT);
+// How many wrong PINs in a row so far, and the limit (show mode stops short of it).
+export const vaultFails = () => { try { return { fails: JSON.parse(localStorage.getItem(VAULT)).fails || 0, max: MAX_FAILS }; } catch { return { fails: 0, max: MAX_FAILS }; } };
 const readVault = () => JSON.parse(localStorage.getItem(VAULT));
 
 export async function createVault(pin, secrets) {

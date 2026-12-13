@@ -398,3 +398,24 @@ dl.kv.figs dd.muted { font-weight: 400; font-size: 12px; color: var(--muted); }
 /* Batch QR codes (Stock, Batches) */
 .qr { background: #fff; border-radius: 12px; padding: 8px; width: min(260px, 100%); margin: 8px auto; }
 .qr svg { display: block; width: 100%; height: auto; }
+
+/* Show mode: a sign-up form read at arm's length (owners, 13 Dec 2026). */
+main.show { padding: 18px 18px calc(28px + var(--safe-b)); max-width: 640px; margin: 0 auto; }
+.show-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.show-head h1 { font-size: 30px; margin: 0; }
+.show-logo { width: 64px; height: 64px; border-radius: 14px; }
+.show-count { width: 100%; color: var(--gold); font-weight: 700; font-size: 20px; }
+.show-form label { font-size: 20px; margin-top: 14px; display: block; }
+.show-input { font-size: 24px; min-height: 60px; }
+.show-form .chip { font-size: 20px; min-height: 52px; padding: 0 18px; }
+.show-form label.show-tick { display: flex; align-items: center; gap: 14px; font-size: 21px; min-height: 60px; margin-top: 10px; }
+.show-tick input { width: 32px; height: 32px; accent-color: var(--gold); flex: 0 0 auto; }
+.show-note { color: var(--muted); }
+.show-error { font-size: 20px; }
+.show-go { width: 100%; min-height: 72px; font-size: 26px; margin-top: 16px; }
+.show-thanks { font-size: 32px; font-weight: 700; color: var(--gold); text-align: center; padding: 80px 10px; }
+.show-exit { display: block; margin: 40px auto 0; font-size: 15px; color: var(--muted); }
+/* A tick box with its words beside it (remember miles). */
+label.check-row { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 6px; }
+label.check-row[hidden] { display: none; }
+.check-row input { width: 26px; height: 26px; accent-color: var(--gold); flex: 0 0 auto; }

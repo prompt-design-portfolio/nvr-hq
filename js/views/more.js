@@ -4,6 +4,8 @@ import { state, sync, flush, data, save } from '../store.js';
 import { CONFIG } from '../github.js';
 import { wipe } from '../vault.js';
 import { VERSION } from '../version.js';
+import { ALERT_TYPES } from '../alerts-core.js';
+import { alertsSupported, alertsAllowed } from '../alerts.js';
 
 // More, grouped like the departments of a company (Corey, 12 Dec 2026).
 const awaiting = () => (n => n ? h('span.badge.gold', String(n)) : null)(data().approvals.filter(a => a.status === 'awaiting').length);
@@ -49,6 +51,7 @@ export function moreView(root, ctx) {
     ...DEPARTMENTS.map(([dept, links]) => [h('h2', dept), h('div.list', { 'data-dept': dept },
       ...links.map(([href, title, sub, badge]) => h('a.item', { href }, h('div.main', h('div.title', title), h('div.sub', sub)), badge ? badge() : null)))]),
     digestCard(S.me, ctx),
+    alertsCard(S.me, ctx),
     h('h2', 'This phone'),
     h('dl.kv.card',
       h('dt', 'Signed in as'), h('dd', `${S.me} (GitHub: ${S.login})`),
@@ -77,7 +80,7 @@ function digestCard(me, ctx) {
   const on = !rec || rec.digest !== 'off';
   const flip = async () => {
     const base = rec ? (({ path: _p, id: _i, pending: _x, body: _b, ...f }) => f)(rec) : null;
-    await save(path, { owner: me, digest: on ? 'off' : 'on' }, { base, message: `${me}: morning digest ${on ? 'off' : 'on'}` });
+    await save(path, { ...(base || {}), owner: me, digest: on ? 'off' : 'on' }, { base, message: `${me}: morning digest ${on ? 'off' : 'on'}` });
     ctx.redraw();
   };
   return [h('h2', 'Morning digest'),
@@ -86,4 +89,35 @@ function digestCard(me, ctx) {
         h('div.grow', h('div', h('strong', on ? 'On' : 'Off')),
           h('div.small.muted', on ? `Each morning about 7 am, "${me}: NVR digest" comes to the company mailbox: your tasks, CRM next steps, approvals waiting, tasks with no owner and dates.` : 'No digest email for you. James and Corey each have their own switch.')),
         h('button', { role: 'switch', 'aria-checked': String(on), 'aria-label': 'Morning digest email', 'data-digest-switch': '', onclick: flip }, on ? 'Turn off' : 'Turn on')))];
+}
+
+// Alerts on the phone (owners, 13 Dec 2026): each owner picks the types,
+// saved in data/settings/<owner>.md; all off until chosen. The phone must
+// also allow NVR HQ to show alerts, once, on each phone.
+function alertsCard(me, ctx) {
+  if (me !== 'Corey' && me !== 'James') return null;
+  const path = `data/settings/${me.toLowerCase()}.md`;
+  const rec = data().settings.find(r => r.path === path);
+  const base = rec ? (({ path: _p, id: _i, pending: _x, body: _b, ...f }) => f)(rec) : null;
+  const flip = async (type) => {
+    const f = ALERT_TYPES[type].field;
+    const on = rec?.[f] === 'on';
+    await save(path, { ...(base || { owner: me, digest: 'on' }), owner: me, [f]: on ? 'off' : 'on' }, { base, message: `${me}: alert ${on ? 'off' : 'on'}` });
+    ctx.redraw();
+  };
+  const phoneState = !alertsSupported() ? 'This phone cannot show alerts from NVR HQ. On an iPhone, open NVR HQ from its home-screen icon (iOS 16.4 or later).'
+    : alertsAllowed() ? 'This phone shows NVR HQ alerts.'
+    : Notification.permission === 'denied' ? 'Alerts are blocked for NVR HQ in this phone\'s settings. Allow them there (Settings, Notifications) to see any.'
+    : null;
+  return [h('h2', 'Alerts'),
+    h('div.card', { 'data-alerts': '' },
+      ...Object.entries(ALERT_TYPES).map(([type, t]) => {
+        const on = rec?.[t.field] === 'on';
+        return h('div.row', { style: 'align-items:center;margin-bottom:8px' },
+          h('div.grow', h('div', t.label), h('div.small.muted', on ? 'On' : 'Off')),
+          h('button', { role: 'switch', 'aria-checked': String(on), 'aria-label': t.label, 'data-alert-switch': type, onclick: () => flip(type) }, on ? 'Turn off' : 'Turn on'));
+      }),
+      phoneState ? h('p.small', { 'data-alert-phone': '' }, phoneState)
+        : h('button.wide', { type: 'button', 'data-alert-allow': '', onclick: async () => { await Notification.requestPermission(); ctx.redraw(); } }, 'Allow alerts on this phone'),
+      h('p.small.muted', 'An alert says only how many and what kind, never a name or an amount. It comes when NVR HQ is open or has just been used: with the app closed nothing can send one, because NVR HQ has no server. The morning digest email lists the same things each day.'))];
 }

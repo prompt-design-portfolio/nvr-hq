@@ -18,6 +18,7 @@ function brain() {
     numbers: d.numbers,
     socialWeeks: d.socialWeeks,
     waitlist: d.waitlist,
+    events: d.events,
     contacts: d.contacts.map(c => ({ ...c, logs: c.history })),
     recipes: d.lab.recipes,
     tasks: d.tasks,
@@ -93,7 +94,7 @@ export function scorecardView(root, ctx) {
 
     h('h2', 'Against the launch targets'),
     h('div.targets',
-      targetCard('Waiting list', s.waitlist.with_email, find(/waiting list/i), `${s.waitlist.total} on the list, ${s.waitlist.with_email} with an email; ${s.waitlist.new_this_week} new this week`),
+      targetCard('Waiting list', s.waitlist.with_email, find(/waiting list/i), `${s.waitlist.total} on the list, ${s.waitlist.with_email} with an email; ${s.waitlist.new_this_week} new this week${s.waitlist.events.length ? '. Events: ' + s.waitlist.events.map(e => `${e.name} ${e.signups} sign-up${e.signups === 1 ? '' : 's'}`).join('; ') : ''}`),
       targetCard('Guides fishing NVR', s.guides.with_baits, find(/guides/i), 'Guides at "Fishing it" or "Posted" in the CRM'),
       targetCard('Shops stocking', s.shops.stocking, find(/shops/i), 'Shops at "Stocked" or "Reordering" in the CRM'),
       targetCard('Packs sold this week', T.packs_total, find(/first-week/i), 'The plan\'s target is for launch week only', { meter: false }),

@@ -78,13 +78,13 @@ export function editBatch(prefill) {
   }, { full: true });
 }
 
-function download(name, blob) {
+export function download(name, blob) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-async function pngOf(svg, px = 600) {
+export async function pngOf(svg, px = 600) {
   const img = new Image();
   img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   await img.decode();

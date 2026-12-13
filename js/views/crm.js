@@ -2,8 +2,8 @@
 // A contact's stage and next step come from its latest logged visit, so
 // logging a visit only ever adds a new file and can never clash.
 import { h, fill, icon, toast, sheet, chipGroup, today, addDays, niceDate, fileStamp, capped } from '../util.js';
-import { data, save, state } from '../store.js';
-import { CONTACT_TYPES, STAGES, STAGE_LABELS, LOG_KINDS, OUTCOMES, OWNERS, slugify } from '../schema.js';
+import { data, save, state, freePath } from '../store.js';
+import { CONTACT_TYPES, STAGES, STAGE_LABELS, LOG_KINDS, OUTCOMES, OWNERS, slugify, MILES_KINDS } from '../schema.js';
 import { newTask } from './tasks.js';
 import { samplesOut } from '../crm-core.js';
 
@@ -84,7 +84,7 @@ export function contactView(root, ctx, id) {
     c.body ? [h('h2', 'Notes'), h('div.card.note', c.body)] : null,
     h('h2', `History · ${c.history.length}`),
     h('div.list.timeline', ...c.history.map(l => h('div.item', h('div.main',
-      h('div.title', `${LOG_KINDS[l.kind] || l.kind}${l.outcome ? ' · ' + OUTCOMES[l.outcome] : ''}${l.stage ? ' → ' + STAGE_LABELS[l.stage] : ''}`),
+      h('div.title', `${LOG_KINDS[l.kind] || l.kind}${l.outcome ? ' · ' + OUTCOMES[l.outcome] : ''}${l.stage ? ' → ' + STAGE_LABELS[l.stage] : ''}${l.miles !== undefined && l.miles !== '' ? ` · ${l.miles} mi` : ''}`),
       h('div.sub', `${niceDate(l.date, true)} · ${l.by}${l.pending ? ' · waiting to send' : ''}`),
       l.body ? h('div.note', { style: 'margin-top:6px' }, l.body) : null,
       l.next_step ? h('div.sub', `Next: ${l.next_step}${l.next_date ? ', ' + niceDate(l.next_date) : ''}${l.next_owner ? ' (' + l.next_owner + ')' : ''}`) : null)))),
@@ -211,6 +211,24 @@ export function logVisit(me, preset = null) {
         when.value = def.days ? addDays(t, def.days) : null;
       }, { allowNone: true, label: 'How did it go' });
       const note = h('textarea', { placeholder: 'What did they say? Tap the mic on your keyboard to talk.', 'aria-label': 'Note', rows: 3 });
+      // Miles (owners, 13 Dec 2026): filled in from the contact's remembered
+      // round trip; changed here for this visit only unless they tick Remember.
+      const known = c.miles_round_trip !== undefined && c.miles_round_trip !== null && c.miles_round_trip !== '' ? Number(c.miles_round_trip) : null;
+      const miles = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.1', value: known ?? '', placeholder: 'Round trip, e.g. 34', 'aria-label': 'Miles (round trip)' });
+      const remember = h('input', { type: 'checkbox' });
+      const rememberRow = h('label.check-row', { hidden: true }, remember, h('span', ''));
+      const milesBox = h('div', { 'data-miles': '' }, h('label', 'Miles (round trip)'), miles, rememberRow);
+      const drawRemember = () => {
+        const v = miles.value.trim();
+        const differs = v !== '' && Number(v) !== known;
+        rememberRow.hidden = !differs;
+        if (differs) { rememberRow.lastChild.textContent = known === null ? `Remember ${v} miles for ${c.name}` : `Remember ${v} miles for ${c.name} (now ${known})`; }
+        if (!differs) remember.checked = false;
+      };
+      miles.addEventListener('input', () => { if (known === null && !remember.dataset.touched) remember.checked = true; drawRemember(); });
+      remember.addEventListener('change', () => { remember.dataset.touched = '1'; });
+      const kindWatch = () => { milesBox.hidden = !MILES_KINDS.includes(kind.value); };
+      kind.el.addEventListener('click', () => setTimeout(kindWatch, 0));
       const err = h('p.field-error', { role: 'alert' });
       const saveBtn = h('button.primary.big.wide', { type: 'button' }, 'Save visit');
       saveBtn.addEventListener('click', async () => {
@@ -224,13 +242,24 @@ export function logVisit(me, preset = null) {
         rec.next_step = nextStep;
         if (nextStep !== 'None') { if (nextDate) rec.next_date = nextDate; rec.next_owner = nextOwner.value; }
         if (note.value.trim()) rec.body = note.value.trim();
+        const mi = miles.value.trim();
+        if (mi !== '' && MILES_KINDS.includes(rec.kind)) {
+          if (!(Number(mi) >= 0 && Number(mi) <= 2000)) { err.textContent = 'Miles must be between 0 and 2,000.'; saveBtn.disabled = false; return; }
+          rec.miles = Math.round(Number(mi) * 10) / 10;
+        }
+        const keep = rec.miles !== undefined && remember.checked && rec.miles !== known;
         if (c.isNew) {
-          const crec = { name: c.name, type: c.type, owner: me, stage: c.stage, ...(c.town ? { town: c.town } : {}) };
+          const crec = { name: c.name, type: c.type, owner: me, stage: c.stage, ...(c.town ? { town: c.town } : {}), ...(keep ? { miles_round_trip: rec.miles } : {}) };
           const e1 = await save(`data/crm/${c.id}/contact.md`, crec, { message: `New contact: ${c.name}` });
           if (e1.length) { err.textContent = e1.join('; '); saveBtn.disabled = false; return; }
         }
-        const errs = await save(`data/crm/${c.id}/log/${fileStamp()}-${me_}.md`, rec, { message: `${LOG_KINDS[rec.kind]} logged: ${c.name}` });
+        // Two visits saved in the same second never share a file.
+        const errs = await save(freePath(`data/crm/${c.id}/log`, `${fileStamp()}-${me_}`), rec, { message: `${LOG_KINDS[rec.kind]} logged: ${c.name}` });
         if (errs.length) { err.textContent = errs.join('; '); saveBtn.disabled = false; return; }
+        if (keep && !c.isNew) {
+          const base = strip(c);
+          await save(`data/crm/${c.id}/contact.md`, { ...base, miles_round_trip: rec.miles }, { base, message: `Round-trip miles remembered: ${c.name}` });
+        }
         close();
         const s = state();
         toast(s.error === 'offline' ? 'Saved on this phone. It will send when you have signal.' : 'Visit logged');
@@ -242,6 +271,7 @@ export function logVisit(me, preset = null) {
         h('label', 'Note'), note,
         h('label', 'Next step'), nextChips.el, h('div', { style: 'height:8px' }), nextText,
         h('label', 'When'), when.el, picker,
+        milesBox,
         h('details', { style: 'margin-top:14px' }, h('summary.small.muted', { style: 'min-height:44px;display:flex;align-items:center' }, 'More: how, stage, whose next step'),
           h('label', 'How'), kind.el, h('label', 'Stage now'), stage.el, h('label', 'Whose next step'), nextOwner.el),
         err,

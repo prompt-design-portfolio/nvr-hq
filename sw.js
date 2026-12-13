@@ -2,12 +2,12 @@
 // Only the app itself is cached here, never data: data lives in the scrambled
 // store. Shows the copy on the phone at once and fetches a fresh copy in the
 // background, so an update arrives on the next open.
-const CACHE = 'nvr-hq-shell-v38';
+const CACHE = 'nvr-hq-shell-v39';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'fonts/unbounded-latin.woff2',
   'icons/icon-192.png', 'icons/apple-touch-icon.png', 'vendor/js-yaml.mjs',
   'js/app.js', 'js/util.js', 'js/schema.js', 'js/record.js', 'js/vault.js', 'js/github.js', 'js/store.js', 'js/merge.js', 'js/version.js',
   'js/views/gate.js', 'js/views/today.js', 'js/views/crm.js', 'js/views/tasks.js', 'js/views/capture.js', 'js/views/more.js', 'js/views/products.js', 'js/views/guide.js', 'js/markdown.js', 'js/views/approvals.js', 'js/views/waitlist.js', 'js/views/drops.js', 'js/views/lab.js', 'js/views/briefings.js', 'js/views/library.js', 'js/library-search.js', 'js/views/scorecard.js', 'js/scorecard-core.js', 'js/mfg-core.js', 'js/views/mfg.js', 'js/views/money.js', 'js/views/orders.js', 'js/views/stock.js', 'js/views/muse.js', 'js/views/brief.js', 'js/crm-core.js', 'js/tour.js', 'js/views/prospecting.js', 'js/views/status.js', 'js/status-core.js', 'js/views/marketing.js', 'js/marketing-core.js', 'js/views/improve.js', 'js/improve-core.js', 'js/views/feedback.js', 'js/views/agents.js', 'js/views/meeting.js', 'js/meeting-core.js', 'js/update.js', 'js/landed-core.js', 'js/views/landed.js',
-  'js/views/bay.js', 'js/batch-core.js', 'js/views/batches.js', 'js/vendor/qrcode.mjs', 'js/search-core.js', 'js/views/search.js', 'js/since-core.js',
+  'js/views/bay.js', 'js/show-core.js', 'js/views/show.js', 'js/mileage-core.js', 'js/views/mileage.js', 'js/alerts-core.js', 'js/alerts.js', 'js/batch-core.js', 'js/views/batches.js', 'js/vendor/qrcode.mjs', 'js/search-core.js', 'js/views/search.js', 'js/since-core.js',
   'vendor/three.min.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
@@ -17,6 +17,16 @@ self.addEventListener('activate', e => {
 // Something shared into the app from another app (Android): kept for a moment
 // in a separate cache, then the app opens Quick capture with it and deletes
 // it. Nothing is sent anywhere from here.
+// Tapping an alert opens NVR HQ on the screen it is about.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const route = (e.notification.data && e.notification.data.route) || '#/today';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.navigate(self.registration.scope + route).catch(() => {}); return open.focus(); }
+    return self.clients.openWindow(self.registration.scope + route);
+  }));
+});
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method === 'POST' && url.origin === location.origin && url.pathname.endsWith('/share-target')) {

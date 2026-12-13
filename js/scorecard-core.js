@@ -15,6 +15,7 @@
 // }
 import { STAGES, STAGE_LABELS, WAIT_SOURCES, STOCK_SOURCES } from './schema.js';
 import { productionFigures, stockOnHand } from './mfg-core.js';
+import { eventsInWeek } from './show-core.js';
 
 export const MISSING = 'missing';
 
@@ -136,6 +137,8 @@ export function scorecardFrom(brain, anyDate, today = marylandToday()) {
     with_email: active.filter(p => p.email).length,
     removed: wl.length - active.length,
     by_source: bySource,
+    // Show mode: each event held this week and its sign-ups (data/events).
+    events: eventsInWeek(brain.events || [], brain.waitlist || [], monday, sunday),
     next_checkpoints: (sched.checkpoints || []).filter(c => c.date >= monday && /waiting-list/i.test(c.what)).slice(0, 1)
       .concat((sched.launch_targets || []).filter(t => /waiting list/i.test(t.goal)).map(t => ({ date: t.by, what: t.target }))),
   };

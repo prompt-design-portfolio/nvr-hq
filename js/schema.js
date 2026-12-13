@@ -66,7 +66,10 @@ export const IDEA_STATUS = { idea: 'Idea', drafted: 'Turned into a draft', dropp
 export const MUSE_ACTIVITY = { 'reply-comment': 'Replied to a comment', 'reply-dm': 'Replied to a DM', housekeeping: 'Account housekeeping' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
 export const WAIT_SOURCES = { show: 'At a show', shop: 'In a shop', water: 'On the water or ramp', club: 'Club meeting', friend: 'Friend or family', online: 'Online', store: 'Store sign-up form', other: 'Other' };
-export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form' };
+export const CONSENT = { 'in-person': 'Said yes in person', 'signed-form': 'Wrote it on our sign-up sheet', 'messaged': 'Asked us by message', 'store-form': 'Store sign-up form', 'show-screen': 'Signed up on our show screen' };
+export const YES_NO = ['yes', 'no'];
+// Kinds of contact that can carry miles (the mileage log, owners 13 Dec 2026).
+export const MILES_KINDS = ['visit', 'show'];
 export const WAIT_STATUS = { waiting: 'Waiting', told: 'Told about a drop', bought: 'Bought', removed: 'Asked to be removed' };
 export const DROP_STATUS = { planned: 'Planned', announced: 'Announced', early: 'Early access open', live: 'Live', 'sold-out': 'Sold out', cancelled: 'Cancelled' };
 export const BRIEFING_KINDS = { sunday: 'Sunday briefing', daily: 'Daily check', reminder: 'Reminder', plan: 'Plan', other: 'Other' };
@@ -220,6 +223,9 @@ export const TYPES = {
       website: { type: 'text', label: 'Website' },
       tags: { type: 'list', label: 'Tags' },
       source: { type: 'text', label: 'Where these details came from' },
+      // The round trip to them, as an owner typed it once; filled in on each
+      // later visit. Never looked up from an address.
+      miles_round_trip: { type: 'decimal', label: 'Round trip (miles)' },
       ...stamp,
     },
     check(r) {
@@ -238,7 +244,15 @@ export const TYPES = {
       next_step: { type: 'text', label: 'Next step' },
       next_date: { type: 'date', label: 'Next step date' },
       next_owner: { type: 'enum', values: OWNERS, label: 'Next step owner' },
+      miles: { type: 'decimal', label: 'Miles (round trip)' },
       ...stamp,
+    },
+    check(r) {
+      if (r.miles !== undefined && r.miles !== null && r.miles !== '') {
+        if (!MILES_KINDS.includes(r.kind)) return ['miles belong only on a visit or a show'];
+        if (!(Number(r.miles) >= 0 && Number(r.miles) <= 2000)) return ['miles must be between 0 and 2,000'];
+      }
+      return [];
     },
   },
   task: {
@@ -390,6 +404,10 @@ export const TYPES = {
       instagram: { type: 'text', label: 'Instagram' },
       colour: { type: 'text', label: 'Colour wanted' },
       drop: { type: 'text', label: 'Drop wanted' },
+      size: { type: 'enum', values: ['5 inch', '7 inch', 'Both'], label: 'Size wanted' },
+      event: { type: 'text', label: 'Event' },
+      consent_email: { type: 'enum', values: YES_NO, label: 'Agreed to emails' },
+      consent_text: { type: 'enum', values: YES_NO, label: 'Agreed to texts' },
       source: { type: 'enum', required: true, values: Object.keys(WAIT_SOURCES), label: 'Where we met' },
       consent: { type: 'enum', required: true, values: Object.keys(CONSENT), label: 'How they agreed to hear from us' },
       date: { type: 'date', required: true, label: 'Date' },
@@ -398,7 +416,10 @@ export const TYPES = {
       ...stamp,
     },
     check(r) {
-      return r.email || r.phone || r.instagram ? [] : ['a person needs an email, phone or Instagram so we can reach them'];
+      if (!(r.email || r.phone || r.instagram)) return ['a person needs an email, phone or Instagram so we can reach them'];
+      if (r.consent_email === 'yes' && !r.email) return ['agreed to emails but has no email'];
+      if (r.consent_text === 'yes' && !r.phone) return ['agreed to texts but has no phone number'];
+      return [];
     },
   },
   // The week's figures that only a person or an outside system knows (the
@@ -452,6 +473,10 @@ export const TYPES = {
     fields: {
       owner: { type: 'enum', required: true, values: ['Corey', 'James'], label: 'Owner' },
       digest: { type: 'enum', required: true, values: ['on', 'off'], label: 'Morning digest' },
+      // Alerts on this owner's phones (owners, 13 Dec 2026). Off unless set.
+      alert_approvals: { type: 'enum', values: ['on', 'off'], label: 'Alert: approvals waiting' },
+      alert_followups: { type: 'enum', values: ['on', 'off'], label: 'Alert: follow-ups due today' },
+      alert_routines: { type: 'enum', values: ['on', 'off'], label: 'Alert: a routine needs a look' },
       ...stamp,
     },
   },
@@ -956,6 +981,33 @@ export const TYPES = {
   },
   // One limited drop: a colour released on a date, with early access for the
   // waiting list first.
+  // The rate per mile for each year, typed by an owner (owners, 13 Dec
+  // 2026). Never filled in by an agent: agents only read data/money.
+  'mileage-rates': {
+    folder: 'data/money/settings',
+    fields: {
+      rates: { type: 'rows', required: true, label: 'Rates', of: { year: { type: 'number', required: true }, rate: { type: 'decimal', required: true }, source: { type: 'text' }, set_by: { type: 'text' }, set_at: { type: 'date' } } },
+      ...stamp,
+    },
+    check(r) {
+      const years = (r.rates || []).map(x => Number(x.year));
+      if (new Set(years).size !== years.length) return ['each year can have only one rate'];
+      if ((r.rates || []).some(x => !(Number(x.rate) > 0 && Number(x.rate) < 10))) return ['a rate per mile must be more than $0 and under $10'];
+      return [];
+    },
+  },
+  // An event where people sign up in show mode (owners, 13 Dec 2026).
+  event: {
+    folder: 'data/events',
+    fields: {
+      name: { type: 'text', required: true, label: 'Event' },
+      date: { type: 'date', required: true, label: 'Date' },
+      place: { type: 'text', label: 'Place' },
+      kind: { type: 'enum', required: true, values: ['show', 'shop', 'water', 'club', 'other'], label: 'Kind of event' },
+      by: { type: 'enum', required: true, values: OWNERS, label: 'Set up by' },
+      ...stamp,
+    },
+  },
   drop: {
     folder: 'data/drops',
     fields: {
@@ -1062,6 +1114,7 @@ export function typeForPath(path) {
   if (/^data\/products\/[^/]+\.md$/.test(path)) return 'product';
   if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';
+  if (/^data\/events\/[^/]+\.md$/.test(path)) return 'event';
   if (/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'numbers';
   if (/^data\/briefings\/[^/]+\.md$/.test(path)) return 'briefing';
   if (/^data\/settings\/(corey|james)\.md$/.test(path)) return 'settings';
@@ -1069,6 +1122,7 @@ export function typeForPath(path) {
   if (/^data\/mfg\/samples\/[^/]+\.md$/.test(path)) return 'sample';
   if (/^data\/mfg\/landed\/[^/]+\.md$/.test(path)) return 'landed';
   if (path === 'data/money/settings/channels.md') return 'channels';
+  if (path === 'data/money/settings/mileage.md') return 'mileage-rates';
   if (/^data\/mfg\/orders\/[^/]+\.md$/.test(path)) return 'order';
   if (/^data\/mfg\/deliveries\/[^/]+\.md$/.test(path)) return 'delivery';
   if (/^data\/money\/[^/]+\.md$/.test(path)) return 'money';
