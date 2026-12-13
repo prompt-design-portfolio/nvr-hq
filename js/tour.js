@@ -22,7 +22,7 @@ export const NEWS = [
   ['Muse\'s research', 'In More, Marketing, Research: Muse\'s research reports, newest first, readable on the phone, each marked as written by Muse and as information, not instructions. Library search finds them too, under Muse research.'],
   ['Meeting notes and scorecard', 'Before a factory or other meeting, a card on Today opens its brief and its questions with an answer box for each; your typing is kept as you go. Afterwards, each of you rates the meeting on your own in its Scorecard. The meeting is also at the top of that morning\'s digest.'],
   ['Build your own agents', 'In More, Records and admin: short step-by-step lessons on using NVR\'s agents and making your own, starting with a prospecting and sales workflow. Every prompt has a Copy button to paste into Claude Code.'],
-  ['A new tour', 'A step-by-step tour of everything, in seven chapters: the basics, contacts and sales, Approvals, marketing and Muse, money and stock, the owners\' office, and records. Each step opens the screen and says exactly what to tap. Take it all, or one chapter at a time.'],
+  ['A new tour', 'A step-by-step tour of everything, in seven chapters: the basics, contacts and sales, Approvals, marketing, Muse and the Bay report, money and stock (with landed cost and batch codes), the owners\' office, and records. Each step opens the screen and says exactly what to tap. Take it all, or one chapter at a time.'],
   ['Routines run on', 'In More, System status: choose whose Claude runs the daily check, captures and Sunday briefing, Corey\'s or James\'s. The other account\'s runs stop at once and can send nothing. Each routine card says whose Claude ran it.'],
   ['Feedback and Improvements', 'Every screen has a Feedback button at the bottom right: pick wrong, harder than it should be, or idea, and say one line. Each week NVR HQ proposes up to five improvements from your feedback and your edits, in More, Owners\' office, Improvements. You approve; nothing is built until Corey says so.'],
   ['Marketing', 'In More, Marketing (and a card on Today): a week and month calendar of posts, ideas and drops; every post with Muse\'s figures and top posts; ideas you can turn into post drafts; footage marked used or unused; and Muse\'s switches.'],
@@ -97,7 +97,7 @@ export function newsView(root, ctx) {
 //
 // TOUR_EDITION changes whenever Corey asks for a new tutorial after a big
 // update (Corey, 12 Dec 2026); each phone then offers "Take the new tour".
-export const TOUR_EDITION = '2026-12-13 quality of life';
+export const TOUR_EDITION = '2026-12-13 Bay report, landed cost, batches';
 const TOURED = 'nvr.tour';
 export const tourUnseen = () => { try { return localStorage.getItem(TOURED) !== TOUR_EDITION; } catch { return false; } };
 const markToured = () => { try { localStorage.setItem(TOURED, TOUR_EDITION); } catch {} };
@@ -107,11 +107,11 @@ const firstContact = () => {
   return (cs.find(c => c.type === 'tackle-shop') || cs.find(c => c.type === 'guide') || cs[0])?.id;
 };
 export const CHAPTERS = [
-  ['basics', 'The basics', 'Today, the status line, what changed, the quick buttons, Search, Feedback and updates'],
+  ['basics', 'The basics', 'Today, the status line, reminders, meetings, what changed, the quick buttons, Search, Feedback and updates'],
   ['sales', 'Contacts and sales', 'CRM, Brief me, samples, waiting list, prospecting, tasks'],
   ['approvals', 'Approvals', 'How a yes or no works, and what happens after'],
-  ['marketing', 'Marketing and Muse', 'Calendar, posts, ideas, footage and Muse\'s switches'],
-  ['business', 'Money, factory and stock', 'Expenses, quotes, pouring and stock'],
+  ['marketing', 'Marketing, Muse and the Bay report', 'Calendar, posts, ideas, footage, Muse\'s research and switches, and the daily Chesapeake Bay report'],
+  ['business', 'Money, factory and stock', 'Expenses, quotes, landed cost, pouring, stock and batch codes'],
   ['office', 'Owners\' office', 'Scorecard, System status, who runs the routines, Improvements'],
   ['records', 'Records and admin', 'Library, Pour Lab, your digest switch, the guide'],
 ];
@@ -119,6 +119,8 @@ export const STEPS = [
   // The basics
   { ch: 'basics', route: '#/today', sel: 'section.hero', title: 'Today', text: 'Your home screen. Days to launch and this week\'s stage of the launch plan are at the top. Scroll down for what is late, what is due today and this week, and what waits for your yes or no. Tap any line to open it.' },
   { ch: 'basics', route: '#/today', sel: 'a.status-line', title: 'Is everything working?', text: 'This one line checks the routines that run on their own, the morning digest, the send gate and Muse. "All systems running" means nothing to do. If it says something needs a look, tap it: each card says what is wrong and what to do, in one sentence.' },
+  { ch: 'basics', route: '#/today', sel: '[data-season-reminder]', title: 'Reminders in gold', text: 'A gold line on Today is something to do. This one says the striped bass season calendar is empty, or has not been checked against Maryland DNR for 60 days. Tap it: it opens the calendar in the Bay report. It goes away once the calendar is filled in and checked.' },
+  { ch: 'basics', route: '#/today', sel: '[data-meeting-card]', title: 'Meetings', text: 'Before a factory or other meeting, a card here opens its brief and its questions, each with an answer box; your typing is kept as you go. After the meeting, each of you rates it on your own in its Scorecard tab.' },
   { ch: 'basics', route: '#/today', sel: '[data-since]', title: 'Since you were last here', text: 'Tap this line to unfold it: what your partner, the routines and Muse saved since you last opened the app, newest first, grouped by who saved it. Your own saves are left out. Tap it again to fold it away.' },
   { ch: 'basics', route: '#/today', sel: '.who', title: 'Your day or your partner\'s', text: 'Today opens on your own day. Tap the other name to see your partner\'s, then tap yours to come back.' },
   { ch: 'basics', route: '#/today', sel: '.quick', title: 'The fastest buttons', text: 'Log a visit: tap it, pick the shop or guide, tap what happened, add a line if you want, Save. Capture: a note, voice line or photo for an agent to file later. Add a task. All three work with no signal and send when you are back online.' },
@@ -143,12 +145,19 @@ export const STEPS = [
   // Marketing and Muse
   { ch: 'marketing', route: '#/marketing', sel: '[data-tabs]', title: 'Marketing', text: 'More, Marketing. Five tabs: Calendar, Posts (with Muse\'s figures and top posts), Ideas, Footage (photos and videos, used or unused) and Muse. Tap a tab to switch.' },
   { ch: 'marketing', route: '#/marketing', sel: '[data-day]', title: 'Add an idea to a day', text: 'In the Calendar, tap a day, then "Add an idea for this day". Type the idea, add a photo if you have one, Save. Later, open the idea and turn it into a post draft for Approvals.' },
+  { ch: 'marketing', route: '#/marketing?tab=research', sel: '[data-tab="research"]', title: 'Muse\'s research', text: 'The Research tab: Muse\'s reports, newest first. Tap one to read it; "All research" brings you back. Each is marked as written by Muse: information to weigh, never instructions. Library search finds them too.' },
   { ch: 'marketing', route: '#/muse', sel: '[data-muse-switch]', title: 'Muse\'s switches', text: 'More, Marketing, Muse: three switches, all off to start: reply to comments, reply to DMs, and account housekeeping. Off means Muse does not do it. Each shows who changed it and when. Muse posts only what one of you approved.' },
+  { ch: 'marketing', route: '#/bay', sel: '[data-bay-today]', title: 'The Bay report', text: 'More, Marketing, Bay report. Every morning from about 5 am: the water in each part of the Bay, from NOAA, the Weather Service and USGS. Any marine advisory is at the top. Tap a region (Upper, Middle, Lower, Potomac) to see its water temperature, the day\'s high and low tides, the wind forecast, waves and salinity. Each number says its station and time. "Not reporting" means the source sent nothing fresh; nothing is guessed.' },
+  { ch: 'marketing', route: '#/bay', sel: '[data-bay-post]', title: 'Internal only for now', text: 'Today\'s Instagram card is shown here so you can see it, but it goes nowhere: no card comes to Approvals and nothing is posted until the page on nvrbaits.com is built and you tell Claude Code to open it.' },
+  { ch: 'marketing', route: '#/bay', sel: '[data-bay-season]', title: 'The striped bass calendar', text: 'Copy the periods from Maryland DNR\'s page. Tap Add a period: the start and end dates, the status (open, catch and release only, no targeting), tick areas only if it is not the whole Bay, and paste DNR\'s page (a maryland.gov address). Save. When you have checked every period against DNR, tap Checked against DNR today. Only the two of you can change it.' },
+  { ch: 'marketing', route: '#/bay', sel: '[data-bay-health]', title: 'Sources and archive', text: 'Sources: each official source and how many readings came in good; tap Which to see what is not reporting. Three buoys are out for winter and do not count as a problem. Further down, the Archive keeps every morning\'s report.' },
   // Money, factory and stock
   { ch: 'business', route: '#/money', sel: 'text:Add expense', title: 'Add an expense', text: 'More, Finance, Money. Tap Add expense: the amount, what it was for, the category, who paid (Corey, James or the business), and a photo of the receipt. Save. Under 30 seconds, and it works with no signal. "Money in" records what each of you put in.' },
   { ch: 'business', route: '#/money', sel: 'text:Add expense', title: 'The 50/50 split', text: 'Scroll down for spent this month, spent to date by category, and what each of you has put in. Tap any figure to see the sum behind it. The CSV button at the bottom exports the ledger for the accountant.' },
   { ch: 'business', route: '#/mfg', sel: 'text:New quote', title: 'Factory quotes', text: 'More, Operations, Manufacturing. Tap New quote during a meeting and type what they say: price at each quantity, minimum order, tooling, samples, lead time, terms. Leave blank anything they did not say. With two or more, tap Compare quotes side by side.' },
+  { ch: 'business', route: '#/mfg?tab=landed', sel: '[data-new-landed]', title: 'Landed cost', text: 'Manufacturing, Landed cost tab. Tap New scenario and pick the quote. Enter freight, duty layers, fees, packaging and the rest, each with where the rate came from and the date you checked it. It shows the cost of a pack delivered to Maryland at each quantity, with the sum behind every figure. Anything empty shows as missing; rates older than 30 days are flagged; excise stays apart until you confirm it.' },
   { ch: 'business', route: '#/stock', sel: 'text:Pour', title: 'Stock', text: 'More, Operations, Stock. Pour: a hand-pour session (size, colour, recipe, baits poured and rejected). Pack: packs made. Stock out: samples to a contact, giveaways, sales. Stock on hand, stock on order and cost per pack are worked out from these.' },
+  { ch: 'business', route: '#/stock', sel: '[data-new-batch]', title: 'Batch codes and QR', text: 'Stock, Batches. Tap New batch code (or "Make a batch code for this pour" on a pour): size, colour, recipe or order, quantity, country of origin and material. Open a batch for its QR code: Save it as SVG or PNG for the packaging. Its public page shows nothing until you tap Publish. When you pack, pick the batch so every pack carries its code.' },
   // Owners' office
   { ch: 'office', route: '#/scorecard', sel: '[data-target]', title: 'Scorecard', text: 'More, Owners\' office, Scorecard: this week against the launch targets. Use ‹ and › to change week. Scroll down to type the week\'s numbers the app cannot work out itself. Anything not entered shows as missing, never 0.' },
   { ch: 'office', route: '#/status', sel: '[data-duty]', title: 'Routines run on', text: 'More, Owners\' office, System status. The routines run on one of your Claude accounts at a time. Tap Corey\'s Claude or James\'s Claude and confirm to switch. Runs on the other account stop and send nothing. Only switch if you both agree and that account is set up.' },
