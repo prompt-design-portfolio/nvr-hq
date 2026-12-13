@@ -10,6 +10,7 @@ import { state, data, save } from '../store.js';
 import { GitHub, CONFIG } from '../github.js';
 
 export const BAY_PAGE = '/nvr-bay/';
+export const HOT_MAP = '/nvr-bay/map/';
 const LATEST = '/nvr-bay/data/latest.json';
 const CARD = '/nvr-bay/data/card.png';
 const ARCHIVE = 'https://github.com/prompt-design-portfolio/nvr-bay/tree/main/archive';
@@ -60,6 +61,7 @@ export async function bayView(main, ctx) {
   main.replaceChildren(
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Bay report')),
     h('p.small.muted', 'One report each morning from official sources, made by a program, not by Claude. Not for navigation.'),
+    h('a.btn.wide.primary', { href: HOT_MAP, target: '_blank', rel: 'noopener', 'data-hot-map': '' }, 'Open the Hot Map (draft)'),
     h('a.btn.wide', { href: BAY_PAGE, target: '_blank', rel: 'noopener' }, 'Open the public page'),
     todayCard(r, saved),
     postCard(r, days[0], posts),
