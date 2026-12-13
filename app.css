@@ -143,6 +143,7 @@ button.main { display: block; min-height: 44px; padding: 0; border: 0; backgroun
 .who { display: flex; gap: 6px; }
 .banner { border-radius: 12px; padding: 12px 14px; background: #2a2210; border: 1px solid #5a4716; margin-bottom: 10px; }
 .banner.warn { background: #2a1512; border-color: #6b2c24; }
+a.banner { display: block; text-decoration: none; color: var(--gold, #EBB92A); font-weight: 600; }
 
 /* ---------- sheets (full-height panels from the bottom) ---------- */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 40; }
