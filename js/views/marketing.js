@@ -5,12 +5,13 @@
 import { h, fill, icon, toast, sheet, nowStamp, fileStamp, niceDate, plainDate, longDate, today, addDays, mondayOf, chipGroup, capped, shrink } from '../util.js';
 import { data, save, state, photoUrl, fileUrl } from '../store.js';
 import { PLATFORMS } from '../schema.js';
-import { calendarItems, itemsOn, stageOn, postsWithFigures, topPosts, footage, markPath, FIGURES, STATUS, isVideo } from '../marketing-core.js';
+import { calendarItems, itemsOn, stageOn, postsWithFigures, topPosts, footage, markPath, FIGURES, STATUS, isVideo, researchReports, RESEARCH_NOTE } from '../marketing-core.js';
+import { renderMarkdown } from '../markdown.js';
 import { museSwitches } from './muse.js';
 import { currentStatus } from './status.js';
 import { openApproval } from './approvals.js';
 
-const TABS = { calendar: 'Calendar', posts: 'Posts', ideas: 'Ideas', footage: 'Footage', muse: 'Muse' };
+const TABS = { calendar: 'Calendar', posts: 'Posts', ideas: 'Ideas', footage: 'Footage', research: 'Research', muse: 'Muse' };
 const KIND_LABEL = { post: null, idea: 'Idea', drop: 'Drop', early: 'Early access', fixed: 'Fixed date' };
 const BADGE = { idea: 'badge', awaiting: 'badge.gold', approved: 'badge.gold', posted: 'badge.ok' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -28,7 +29,7 @@ function withOffset(local) {
 export function marketingView(root, ctx) {
   const tab = TABS[ctx.tab] ? ctx.tab : 'calendar';
   const d = data();
-  const body = { calendar: calendarTab, posts: postsTab, ideas: ideasTab, footage: footageTab, muse: museTab }[tab](d, ctx);
+  const body = { calendar: calendarTab, posts: postsTab, ideas: ideasTab, footage: footageTab, research: researchTab, muse: museTab }[tab](d, ctx);
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Marketing')),
     h('div.chips', { role: 'tablist', 'aria-label': 'Marketing', 'data-tabs': '' }, ...Object.entries(TABS).map(([k, label]) =>
@@ -281,6 +282,25 @@ function footageTab(d, ctx) {
   return [h('div', { style: 'margin-top:10px' }, chipGroup({ unused: `Unused · ${all.filter(f => !f.used).length}`, used: `Used · ${all.filter(f => f.used).length}`, all: 'All' }, show, v => ctx.go({ fshow: v }), { label: 'Footage' }).el),
     h('p.small.muted', 'Photos and videos from captures, Muse and the imports. A photo used in an approved post counts as used unless you mark it otherwise. Tap Show to load a photo.'),
     list.length ? h('div', { 'data-footage-list': '' }, ...capped(`mkt:foot:${show}`, list.map(row))) : h('p.empty', 'Nothing here.')];
+}
+
+// ---- Research ------------------------------------------------------------------
+// Muse's reports from data/social/research/, newest first, readable offline.
+function researchTab(d, ctx) {
+  const all = researchReports(d.socialResearch);
+  const open = ctx.report ? all.find(r => r.path === ctx.report) : null;
+  if (open) {
+    return [h('div.row', { style: 'margin-top:10px' }, h('button.ghost', { type: 'button', 'data-research-back': '', onclick: () => ctx.go({ report: '' }) }, icon('back'), 'All research')),
+      h('h2', open.title),
+      h('p.small.muted', [`By ${open.by}`, open.date ? niceDate(open.date, true) : null].filter(Boolean).join(' · ')),
+      h('div.banner', { 'data-research-note': '' }, RESEARCH_NOTE),
+      h('div.doc', { 'data-research-doc': open.path }, ...renderMarkdown(open.body.replace(/^\s*# .*\n/, '')))];
+  }
+  const row = r => h('button.item', { type: 'button', 'data-research': r.path, onclick: () => { ctx.go({ report: r.path }); window.scrollTo(0, 0); } },
+    h('div.main', h('div.title', r.title), h('div.sub', [r.date ? niceDate(r.date, true) : 'No date', `By ${r.by}`].join(' · '))),
+    h('span.badge', r.by === 'Muse' ? 'Muse' : 'Research'));
+  return [h('p.small.muted', { style: 'margin-top:10px' }, RESEARCH_NOTE),
+    all.length ? h('div.list', { 'data-research-list': '' }, ...capped('mkt:research', all.map(row))) : h('p.empty', 'No research yet. Muse saves its reports in data/social/research/.')];
 }
 
 // ---- Muse -----------------------------------------------------------------------

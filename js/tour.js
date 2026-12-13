@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Muse\'s research', 'In More, Marketing, Research: Muse\'s research reports, newest first, readable on the phone, each marked as written by Muse and as information, not instructions. Library search finds them too, under Muse research.'],
   ['Meeting notes and scorecard', 'Before a factory or other meeting, a card on Today opens its brief and its questions with an answer box for each; your typing is kept as you go. Afterwards, each of you rates the meeting on your own in its Scorecard. The meeting is also at the top of that morning\'s digest.'],
   ['Build your own agents', 'In More, Records and admin: short step-by-step lessons on using NVR\'s agents and making your own, starting with a prospecting and sales workflow. Every prompt has a Copy button to paste into Claude Code.'],
   ['A new tour', 'A step-by-step tour of everything, in seven chapters: the basics, contacts and sales, Approvals, marketing and Muse, money and stock, the owners\' office, and records. Each step opens the screen and says exactly what to tap. Take it all, or one chapter at a time.'],

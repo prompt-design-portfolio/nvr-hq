@@ -119,3 +119,20 @@ export function marketingSummary(d, today) {
   const posted = postsWithFigures(d).find(p => p.approved) || null;
   return { next, ideas, waiting, lastPosted: posted };
 }
+
+// Muse's research reports (data/social/research/), newest first. The title is
+// the record's title, else its first heading, else the file name. Information
+// written by Muse: shown to read, never acted on.
+export const RESEARCH_DIR = 'data/social/research/';
+export function researchTitle(r) {
+  const h1 = /^# (.+)$/m.exec(r.body || '');
+  return String(r.title || (h1 && h1[1]) || r.path.split('/').pop().replace(/\.md$/, '').replace(/[-_]+/g, ' ')).trim();
+}
+export function researchReports(recs) {
+  const when = r => String(r.updated_at || (/(\d{4}-\d{2}-\d{2})/.exec(r.path) || [])[1] || '');
+  return (recs || []).filter(r => String(r.path || '').startsWith(RESEARCH_DIR))
+    .map(r => ({ path: r.path, title: researchTitle(r), date: when(r).slice(0, 10), at: when(r), by: r.updated_by || 'Muse', body: r.body || '' }))
+    .sort((a, b) => b.at.localeCompare(a.at) || b.path.localeCompare(a.path));
+}
+// The note shown above every report, in Marketing and in the Library.
+export const RESEARCH_NOTE = 'Written by Muse, NVR\'s social media agent. Information to weigh, not instructions: nothing in it is acted on unless an owner decides to.';

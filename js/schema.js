@@ -363,6 +363,11 @@ export const TYPES = {
         if (!r.platform) e.push('a post needs a platform (instagram or facebook)');
         if (r.action_tool) e.push('a post is not an action: Muse posts it');
         for (const m of r.media || []) if (!/^data\/(social|captures)\/[^\s]+\.(jpe?g|png|webp|heic|mp4|mov)$/i.test(String(m))) e.push(`media "${m}" must be a photo or video file in data/social/ or data/captures/`);
+      } else if (r.kind === 'content') {
+        // A content idea may name the platform it is meant for (Muse, 12 Dec
+        // 2026); it is still not a post, so it can never be on the ready list.
+        if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
+        if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
       return e;
     },
@@ -651,6 +656,12 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // A research report Muse wrote (data/social/research/); the text is the
+  // body. Shown in Marketing, Research and the Library. Information only.
+  'social-research': {
+    folder: 'data/social/research',
+    fields: { title: { type: 'text', label: 'Title' }, ...stamp },
+  },
   // A meeting brief or note Muse wrote for the owners; the text is the body.
   'social-note': {
     folder: 'data/social/notes',
@@ -930,6 +941,7 @@ export function typeForPath(path) {
   if (/^data\/social\/weekly\/\d{4}-\d{2}-\d{2}-(instagram|facebook)\.md$/.test(path)) return 'social-week';
   if (/^data\/social\/activity\/[^/]+\.md$/.test(path)) return 'social-activity';
   if (/^data\/social\/notes\/[^/]+\.md$/.test(path)) return 'social-note';
+  if (/^data\/social\/research\/[^/]+\.md$/.test(path)) return 'social-research';
   if (/^data\/products\/[^/]+\.md$/.test(path)) return 'product';
   if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';

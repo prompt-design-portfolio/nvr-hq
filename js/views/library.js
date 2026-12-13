@@ -11,6 +11,7 @@ import { h, fill, icon, sheet } from '../util.js';
 import { readDoc, fileUrl, state } from '../store.js';
 import { renderMarkdown } from '../markdown.js';
 import { search, snippet } from '../library-search.js';
+import { RESEARCH_DIR, RESEARCH_NOTE } from '../marketing-core.js';
 
 export const INDEX = 'data/library/index.json';
 const KIND = { doc: 'Document', pdf: 'PDF', image: 'Picture', model: '3D model', archive: 'Zip archive', video: 'Video', page: 'Web page', text: 'Text', other: 'File' };
@@ -125,9 +126,10 @@ function docView(root, path) {
   const body = h('div.doc');
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/library', 'aria-label': 'Back to the Library' }, icon('back')), h('h1', it?.title || path.split('/').pop())),
-    h('p.small.muted.path', path), status, body);
+    h('p.small.muted.path', path),
+    path.startsWith(RESEARCH_DIR) ? h('div.banner', { 'data-research-note': '' }, RESEARCH_NOTE) : null, status, body);
   readDoc(path).then(({ text, fresh, at }) => {
-    put(body, ...renderMarkdown(text.replace(/^# .*\n/, '')));
+    put(body, ...renderMarkdown(text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^\s*# .*\n/, '')));
     status.textContent = fresh ? '' : `No signal: showing the copy saved on this phone${at ? ` (${at.slice(0, 10)})` : ''}.`;
     if (fresh) status.remove();
   }).catch(e => { status.textContent = `It could not be loaded: ${e.message}. Try again with signal.`; });
