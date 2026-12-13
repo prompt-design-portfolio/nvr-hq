@@ -834,7 +834,9 @@ export const TYPES = {
   money: {
     folder: 'data/money',
     fields: {
-      direction: { type: 'enum', required: true, values: ['out', 'in'], label: 'Money out or in' },
+      // between: one owner paying the other (Corey, 13 Dec 2026). Not
+      // spending and not money in: it moves what each owner has put in.
+      direction: { type: 'enum', required: true, values: ['out', 'in', 'between'], label: 'Money out, in, or between owners' },
       amount: { type: 'money', required: true, label: 'Amount' },
       date: { type: 'date', required: true, label: 'Date' },
       what: { type: 'text', required: true, label: 'What it was for' },
@@ -847,6 +849,7 @@ export const TYPES = {
       unit: { type: 'text', label: 'Unit' },
       order: { type: 'text', label: 'Order' },
       to: { type: 'enum', values: ['Corey', 'James'], label: 'Paid back to' },
+      for: { type: 'text', label: 'For entry' },
       contact: { type: 'text', label: 'Contact (CRM)' },
       flags: { type: 'choices', values: Object.keys(TAX_FLAGS), label: 'Tax flags' },
       receipt: { type: 'text', label: 'Receipt photo' },
@@ -860,7 +863,13 @@ export const TYPES = {
       if ((r.quantity !== undefined) !== (r.item !== undefined)) e.push('item and quantity go together');
       if (Number(r.amount) === 0) e.push('amount must be more than 0');
       if (r.category === 'repayment' && (r.direction !== 'out' || !r.to)) e.push('paying an owner back is money out, with who it was paid to');
-      if (r.to && r.category !== 'repayment') e.push('"paid back to" belongs only on paying an owner back');
+      if (r.direction === 'between') {
+        if (!['Corey', 'James'].includes(r.from) || !['Corey', 'James'].includes(r.to)) e.push('between owners needs who paid (from) and who was paid (to), Corey or James');
+        else if (r.from === r.to) e.push('an owner cannot pay themselves');
+        if (r.category || r.paid_by || r.in_kind) e.push('category, who paid and kind are not used between owners');
+      }
+      if (r.for && r.direction !== 'between') e.push('"for entry" belongs only on a payment between owners');
+      if (r.to && r.category !== 'repayment' && r.direction !== 'between') e.push('"paid back to" belongs only on paying an owner back');
       if (r.category === 'repayment' && r.paid_by !== 'Business') e.push('the business pays an owner back');
       return e;
     },
@@ -996,6 +1005,19 @@ export const TYPES = {
       return [];
     },
   },
+  // A phone signed up for alerts with the app closed (owners, 13 Dec 2026).
+  // `sealed` is the phone's push address locked with the alert job's public
+  // key (hub/js/push.js): only that job can open it. Nothing else is kept.
+  push: {
+    folder: 'data/push',
+    fields: {
+      owner: { type: 'enum', required: true, values: OWNERS, label: 'Owner' },
+      device: { type: 'enum', values: ['iPhone', 'Android phone', 'Computer'], label: 'Phone' },
+      sealed: { type: 'text', required: true, label: 'Locked push address' },
+      ...stamp,
+    },
+    check: r => /^[A-Za-z0-9_-]{120,6000}$/.test(String(r.sealed || '')) ? [] : ['the locked push address is not in the expected form'],
+  },
   // An event where people sign up in show mode (owners, 13 Dec 2026).
   event: {
     folder: 'data/events',
@@ -1115,6 +1137,7 @@ export function typeForPath(path) {
   if (/^data\/waitlist\/[^/]+\.md$/.test(path)) return 'waitlist';
   if (/^data\/drops\/[^/]+\.md$/.test(path)) return 'drop';
   if (/^data\/events\/[^/]+\.md$/.test(path)) return 'event';
+  if (/^data\/push\/[^/]+\.md$/.test(path)) return 'push';
   if (/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'numbers';
   if (/^data\/briefings\/[^/]+\.md$/.test(path)) return 'briefing';
   if (/^data\/settings\/(corey|james)\.md$/.test(path)) return 'settings';

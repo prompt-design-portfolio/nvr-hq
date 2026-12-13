@@ -1,11 +1,12 @@
 // More: who is signed in, sync, lock, sign out.
-import { h, fill, icon, niceDate } from '../util.js';
+import { h, fill, icon, niceDate, toast } from '../util.js';
 import { state, sync, flush, data, save } from '../store.js';
 import { CONFIG } from '../github.js';
 import { wipe } from '../vault.js';
 import { VERSION } from '../version.js';
 import { ALERT_TYPES } from '../alerts-core.js';
 import { alertsSupported, alertsAllowed } from '../alerts.js';
+import { pushOn, turnOnPush, turnOffPush } from '../push.js';
 
 // More, grouped like the departments of a company (Corey, 12 Dec 2026).
 const awaiting = () => (n => n ? h('span.badge.gold', String(n)) : null)(data().approvals.filter(a => a.status === 'awaiting').length);
@@ -119,5 +120,22 @@ function alertsCard(me, ctx) {
       }),
       phoneState ? h('p.small', { 'data-alert-phone': '' }, phoneState)
         : h('button.wide', { type: 'button', 'data-alert-allow': '', onclick: async () => { await Notification.requestPermission(); ctx.redraw(); } }, 'Allow alerts on this phone'),
-      h('p.small.muted', 'An alert says only how many and what kind, never a name or an amount. It comes when NVR HQ is open or has just been used: with the app closed nothing can send one, because NVR HQ has no server. The morning digest email lists the same things each day.'))];
+      pushBox(me, ctx),
+      h('p.small.muted', 'An alert says only how many and what kind, never a name or an amount. The switches above choose which kinds you get, on this phone and with the app closed. The morning digest email lists the same things each day.'))];
+}
+
+// Alerts with the app closed: this phone signs up (or off). They are sent
+// by the alert job in the private repository: after a save that adds
+// something waiting in Approvals or a routine needing a look, and at 7:30 am.
+function pushBox(me, ctx) {
+  const box = h('div', { 'data-push': '', style: 'margin:10px 0' });
+  const msg = h('p.small', { role: 'status' });
+  const draw = on => box.replaceChildren(
+    h('div', h('strong', 'With the app closed'), h('div.small.muted', { 'data-push-state': '' }, on ? 'On for this phone.' : 'Off for this phone.')),
+    on ? h('button.wide', { type: 'button', 'data-push-off': '', onclick: async () => { await turnOffPush(); toast('Alerts with the app closed: off'); ctx.redraw(); } }, 'Turn off for this phone')
+      : h('button.wide', { type: 'button', 'data-push-on': '', onclick: async e => { e.target.disabled = true; msg.textContent = 'Asking the phone…'; const err = await turnOnPush(me); msg.textContent = err; e.target.disabled = false; if (!err) { toast('Alerts with the app closed: on'); ctx.redraw(); } } }, 'Get alerts with the app closed'),
+    msg);
+  draw(false);
+  pushOn().then(draw).catch(() => {});
+  return box;
 }

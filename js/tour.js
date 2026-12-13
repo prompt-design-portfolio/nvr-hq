@@ -8,6 +8,8 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Alerts with the app closed', 'More, Alerts: tap Get alerts with the app closed on each phone. Your switched-on alerts then arrive even with NVR HQ shut: after a new draft or a routine problem, and at 7:30 am. Corey switches it on in GitHub once (the guide says how).'],
+  ['One owner paid the other', 'Money: open an expense one of you paid and tap "… paid … their share", or One owner paid the other. Not counted as spending, and the 50/50 stays right. An expense entered by mistake can be changed into one from Edit.'],
   ['Show mode', 'More, Waiting list, Show mode: make the event, tap Start show mode and hand the phone over. People sign themselves up, with no signal too; leaving needs your PIN.'],
   ['Mileage', 'Log a visit now has Miles (round trip), remembered for each contact. More, Money, Mileage: totals per owner, your rate per mile, the estimate and a CSV.'],
   ['Alerts', 'More, Alerts: choose what you are alerted about (approvals, follow-ups, a routine needing a look), then Allow alerts on this phone. A count and a type only.'],
@@ -173,7 +175,7 @@ export const STEPS = [
   { ch: 'records', route: '#/more', sel: 'a[href="#/lab"]', title: 'Pour Recipe Lab and 3D viewers', text: 'The dye shelf, colour mixer and pour log, and the bait and mold viewers. Tap the back arrow at the top to return to the hub.' },
   { ch: 'records', route: '#/more', sel: 'a[href="#/agents"]', title: 'Build your own agents', text: 'Short lessons, one step at a time: the prospecting and sales workflow, making an agent of your own, skills and routines, and more ideas. Tap Copy on any grey box, then paste it into Claude Code.' },
   { ch: 'records', route: '#/more', sel: '[data-digest-switch]', title: 'Your morning digest', text: 'Each morning at about 6:50 your own short digest comes to the company mailbox: status, your late and due tasks, CRM next steps, approvals waiting and dates. Turn yours off or on here.' },
-  { ch: 'records', route: '#/more', sel: '[data-alerts]', title: 'Alerts', text: 'Turn on what you want to be alerted about: something waiting in Approvals, a follow-up due today, a routine needing a look. Then tap Allow alerts on this phone, once on each phone. An alert says only how many and what kind. It comes while NVR HQ is open or just used; with the app closed, the morning digest is your reminder.' },
+  { ch: 'records', route: '#/more', sel: '[data-alerts]', title: 'Alerts', text: 'Turn on what you want to be alerted about: something waiting in Approvals, a follow-up due today, a routine needing a look. Then tap Allow alerts on this phone, and Get alerts with the app closed, once on each phone. An alert says only how many and what kind. They come while NVR HQ is open, and with it closed after a new draft or a routine problem and at 7:30 am.' },
   { ch: 'records', route: '#/more', sel: 'a[href="#/guide"]', title: 'User guide', text: 'Every feature, step by step. Replay this tour any time from More, Records and admin, Take the tour, and pick just one chapter if you like.' },
 ];
 

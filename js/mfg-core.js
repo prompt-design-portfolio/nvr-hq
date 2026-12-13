@@ -102,7 +102,7 @@ export function ledger(money, { month, category, who, q } = {}) {
   return money.filter(r =>
     (!month || monthOf(r.date) === month) &&
     (!category || r.category === category) &&
-    (!who || r.paid_by === who || r.from === who) &&
+    (!who || r.paid_by === who || r.from === who || (r.direction === 'between' && r.to === who)) &&
     words.every(w => [r.what, r.category, r.paid_by, r.from, r.item, r.order, r.contact, r.body, r.amount].join(' ').toLowerCase().includes(w)))
     .sort((a, b) => b.date.localeCompare(a.date) || String(b.id || b.path).localeCompare(String(a.id || a.path)));
 }
@@ -115,6 +115,9 @@ export function moneyTotals(all, today) {
   // Paying an owner back is not a business cost: it reduces what that owner has put in.
   const repay = money.filter(r => r.direction === 'out' && r.category === 'repayment');
   const out = money.filter(r => r.direction === 'out' && r.category !== 'repayment'), inn = money.filter(r => r.direction === 'in');
+  // One owner paying the other (for example their half of something the
+  // other paid for) is not spending: it moves what each has put in.
+  const between = money.filter(r => r.direction === 'between');
   const month = monthOf(today);
   const fig = list => ({ cents: sum(list), entries: ids(list) });
   const byCategory = {};
@@ -124,7 +127,9 @@ export function moneyTotals(all, today) {
     const cash = inn.filter(r => r.in_kind === 'contribution' && r.from === o);
     const paid = out.filter(r => r.paid_by === o);
     const back = repay.filter(r => r.to === o);
-    owners[o] = { cash: fig(cash), paid_personally: fig(paid), repaid: fig(back), total: { cents: sum(cash) + sum(paid) - sum(back), entries: ids([...cash, ...paid, ...back]) } };
+    const gave = between.filter(r => r.from === o), got = between.filter(r => r.to === o);
+    owners[o] = { cash: fig(cash), paid_personally: fig(paid), repaid: fig(back), paid_other: fig(gave), received_from_other: fig(got),
+      total: { cents: sum(cash) + sum(paid) - sum(back) + sum(gave) - sum(got), entries: ids([...cash, ...paid, ...back, ...gave, ...got]) } };
   }
   const [c, j] = OWNERS.map(o => owners[o].total.cents);
   return {
@@ -139,6 +144,15 @@ export function moneyTotals(all, today) {
     // 50/50: how far apart the two owners' totals are, and who is ahead.
     split: { difference: Math.abs(c - j), ahead: c === j ? null : c > j ? 'Corey' : 'James', behind: c === j ? null : c > j ? 'James' : 'Corey' },
   };
+}
+
+// What the other owner has paid towards one entry an owner paid for, and
+// half the entry less that: the suggested amount for "paid their share".
+export function shareOf(entry, money = []) {
+  const linked = money.filter(r => r.direction === 'between' && r.for && (r.for === entry.id || r.for === entry.path));
+  const paid = sum(linked);
+  const half = Math.round((cents(entry.amount) || 0) / 2);
+  return { linked, paid_cents: paid, half_cents: half, left_cents: Math.max(0, half - paid) };
 }
 
 // The tax flags to pre-tick on a new entry (owners can untick). Flags only:
@@ -156,11 +170,11 @@ export function defaultFlags(rec, { orders = [], quotes = [] } = {}) {
 }
 
 // The ledger as CSV for an accountant: one row per entry, every field.
-export const CSV_COLUMNS = ['date', 'direction', 'amount', 'what', 'category', 'paid_by', 'from', 'in_kind', 'item', 'quantity', 'unit', 'order', 'contact', 'excise_flag', 'import_duty_flag', 'receipt', 'notes', 'entered_by', 'entered_at', 'file'];
+export const CSV_COLUMNS = ['date', 'direction', 'amount', 'what', 'category', 'paid_by', 'from', 'to', 'for_entry', 'in_kind', 'item', 'quantity', 'unit', 'order', 'contact', 'excise_flag', 'import_duty_flag', 'receipt', 'notes', 'entered_by', 'entered_at', 'file'];
 export function toCsv(money) {
   const q = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s; };
   const rows = [...money].sort((a, b) => a.date.localeCompare(b.date) || String(a.id || a.path).localeCompare(String(b.id || b.path))).map(r => [
-    r.date, r.direction, cents(r.amount) === null ? r.amount : (cents(r.amount) / 100).toFixed(2), r.what, r.category, r.paid_by, r.from, r.in_kind, r.item, r.quantity, r.unit, r.order, r.contact,
+    r.date, r.direction, cents(r.amount) === null ? r.amount : (cents(r.amount) / 100).toFixed(2), r.what, r.category, r.paid_by, r.from, r.to, r.for, r.in_kind, r.item, r.quantity, r.unit, r.order, r.contact,
     (r.flags || []).includes('excise') ? 'yes' : '', (r.flags || []).includes('import-duty') ? 'yes' : '', r.receipt, r.body, r.updated_by, r.updated_at, r.path || r.id,
   ].map(q).join(','));
   return [CSV_COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';

@@ -4,7 +4,7 @@
 import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, photoPicker } from '../util.js';
 import { data, save, photoUrl, freePath } from '../store.js';
 import { MONEY_CATEGORIES, PAID_BY, MONEY_FROM, IN_KINDS, TAX_FLAGS } from '../schema.js';
-import { cents, dollars, moneyText, ledger, moneyTotals, defaultFlags, toCsv, monthOf } from '../mfg-core.js';
+import { cents, dollars, moneyText, ledger, moneyTotals, defaultFlags, toCsv, monthOf, shareOf } from '../mfg-core.js';
 import { contactName } from './mfg.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
@@ -13,13 +13,16 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const monthName = m => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const amt = r => dollars(cents(r.amount));
 
+const OTHER = { Corey: 'James', James: 'Corey' };
+
 function row(r) {
   const sign = r.direction === 'in' ? '+' : '';
-  const who = r.direction === 'out' ? (r.paid_by === 'Business' ? 'paid by the business' : `paid by ${r.paid_by}`) : `from ${(MONEY_FROM[r.from] || r.from).replace(/^A /, 'a ')}`;
-  const kind = r.direction === 'out' ? MONEY_CATEGORIES[r.category] : IN_KINDS[r.in_kind];
+  const between = r.direction === 'between';
+  const who = between ? `${r.from} paid ${r.to}` : r.direction === 'out' ? (r.paid_by === 'Business' ? 'paid by the business' : `paid by ${r.paid_by}`) : `from ${(MONEY_FROM[r.from] || r.from).replace(/^A /, 'a ')}`;
+  const kind = between ? 'Between owners, not spending' : r.direction === 'out' ? MONEY_CATEGORIES[r.category] : IN_KINDS[r.in_kind];
   return h('button.item', { type: 'button', 'data-money': r.id, onclick: () => openEntry(r) },
     h('div.main', h('div.title', r.what), h('div.sub', [niceDate(r.date), kind, who].filter(Boolean).join(' · '), r.receipt ? ' · receipt' : '', (r.flags || []).length ? ' · tax flag' : '', r.pending ? ' · waiting to send' : '')),
-    h('span.amount' + (r.direction === 'in' ? '.in' : ''), sign + amt(r)));
+    h('span.amount' + (r.direction === 'in' ? '.in' : ''), (between ? '⇄ ' : sign) + amt(r)));
 }
 
 // A figure with the entries behind it: tap to see the sum.
@@ -56,12 +59,13 @@ export function moneyView(root, ctx) {
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Money')),
     h('div.row', h('button.primary.big.grow', { type: 'button', onclick: () => editEntry(null, 'out') }, icon('plus'), 'Add expense'),
       h('button.big', { type: 'button', onclick: () => editEntry(null, 'in') }, 'Money in')),
+    h('button.wide', { type: 'button', 'data-between-new': '', style: 'margin-top:10px', onclick: () => betweenEntry(null, { from: data().me }) }, 'One owner paid the other'),
     h('a.btn.wide', { href: '#/mileage', 'data-mileage-link': '', style: 'margin-top:10px' }, 'Mileage'),
     !T.entries ? h('p.empty', all.length ? 'No entries dated today or earlier yet.' : 'No money entries yet, so nothing is recorded: the totals appear after the first entry.') : [h('div.figures',
       figure(`Spent in ${MONTHS[Number(T.month.slice(5, 7)) - 1]}`, T.spent_this_month),
       figure('Spent to date', T.spent_to_date)),
     h('h2', 'Put in by each owner'),
-    h('div.figures', ...['Corey', 'James'].map(o => figure(o, O[o].total, `${dollars(O[o].cash.cents)} cash, ${dollars(O[o].paid_personally.cents)} paid personally${O[o].repaid.cents ? `, less ${dollars(O[o].repaid.cents)} paid back` : ''}`))),
+    h('div.figures', ...['Corey', 'James'].map(o => figure(o, O[o].total, `${dollars(O[o].cash.cents)} cash, ${dollars(O[o].paid_personally.cents)} paid personally${O[o].repaid.cents ? `, less ${dollars(O[o].repaid.cents)} paid back` : ''}${O[o].paid_other.cents ? `, plus ${dollars(O[o].paid_other.cents)} paid to ${OTHER[o]}` : ''}${O[o].received_from_other.cents ? `, less ${dollars(O[o].received_from_other.cents)} from ${OTHER[o]}` : ''}`))),
     h('p.split', S.ahead ? `${S.ahead} has put in ${dollars(S.difference)} more than ${S.behind}. For 50/50, ${S.behind} would put in ${dollars(S.difference)} more.` : 'Even: both owners have put in the same.'),
     T.paid_by_business.entries.length ? h('p.small.muted', `Paid from the business: ${dollars(T.paid_by_business.cents)}.`) : null,
     Object.keys(T.by_category).length ? [h('h2', 'Spent by category, to date'),
@@ -72,8 +76,7 @@ export function moneyView(root, ctx) {
     search,
     months.length ? h('div.scroll-x', { role: 'group', 'aria-label': 'Month' }, ...['', ...months].map(m => h('button.chip', { type: 'button', 'aria-pressed': String((filter.month || '') === m), onclick: () => ctx.go({ month: m }) }, m ? monthName(m) : 'All months'))) : null,
     h('label', 'Category'), pick(MONEY_CATEGORIES, 'category', 'Category').el,
-    h('label', 'Who paid, or who it came from'), pick({ Corey: 'Corey', James: 'James', Business: 'The business', Customer: 'A customer' }, 'who', 'Who').el,
-    listBox);
+    h('label', 'Who paid, or who it came from'), pick({ Corey: 'Corey', James: 'James', Business: 'The business', Customer: 'A customer' }, 'who', 'Who').el,    listBox);
 }
 
 function exportCsv(list, filter) {
@@ -99,6 +102,7 @@ const recentCategories = () => {
 // Add or edit one entry. Expense: amount, what, category, who paid, date and
 // a receipt photo, in that order, so it is quick one-handed.
 export function editEntry(r, direction = r?.direction || 'out', preset = {}, onSaved = null) {
+  if (direction === 'between') return betweenEntry(r);
   sheet(close => {
     const me = data().me;
     const out = direction === 'out';
@@ -172,9 +176,60 @@ export function editEntry(r, direction = r?.direction || 'out', preset = {}, onS
           h('label', 'Tax flags (flags only, nothing is calculated)'), ...flagBoxes.map(f => f.el),
           h('label', 'Notes'), notes),
         err,
+        r && out && r.category !== 'repayment' ? h('button.ghost.wide', { type: 'button', 'data-make-between': '', onclick: () => { close(); betweenEntry(r, { from: OTHER[r.paid_by] ? r.paid_by : me }); } },
+          'This was one owner paying the other, not a cost') : null,
         h('div.sheet-actions.row',
           h('button.grow', { type: 'button', onclick: close }, 'Cancel'),
           h('button.primary.grow', { type: 'submit' }, 'Save')))];
+  }, { full: true });
+}
+
+// One owner paying the other (Corey, 13 Dec 2026): for example James paid
+// $150 and Corey paid James his half. It is not spending and not money in:
+// it adds to what the payer has put in and takes it off the other owner.
+// `r` edits an existing entry in place, including turning a wrongly entered
+// expense into one of these. `preset.for` links it to the entry it pays
+// a share of.
+export function betweenEntry(r, preset = {}) {
+  sheet(close => {
+    const me = data().me;
+    const was = r && r.direction === 'between' ? r : null;
+    const amount = h('input.big-input', { inputmode: 'decimal', value: r?.amount || preset.amount || '', 'aria-label': 'Amount in dollars', placeholder: '$0.00' });
+    const from = chipGroup({ Corey: 'Corey', James: 'James' }, was?.from || preset.from || me, v => { toLine.textContent = `Paid to ${OTHER[v]}`; }, { label: 'Who paid' });
+    const toLine = h('p.small.muted', { 'data-between-to': '' }, `Paid to ${OTHER[from.value]}`);
+    const what = h('input', { value: (was ? r.what : preset.what) || (r ? r.what : ''), 'aria-label': 'What it was for', placeholder: 'e.g. Half of the sample cost' });
+    const date = h('input', { type: 'date', value: r?.date || preset.date || today(), 'aria-label': 'Date' });
+    const linked = preset.for || was?.for || '';
+    const target = linked && data().money.find(x => x.id === linked);
+    const notes = h('textarea', { rows: 2, 'aria-label': 'Notes' }, r?.body || '');
+    const err = h('p.field-error', { role: 'alert' });
+    const go = async () => {
+      const a = moneyText(amount.value);
+      if (!a || !(cents(a) > 0)) { err.textContent = 'Type the amount, like 75.00.'; amount.focus(); return; }
+      if (!what.value.trim()) { err.textContent = 'Say what it was for.'; what.focus(); return; }
+      const base = r ? strip(r) : null;
+      const path = r ? r.path : freePath('data/money', `${fileStamp()}-${me.toLowerCase()}`);
+      // Only the fields a payment between owners uses; a receipt photo is kept.
+      const rec = clean({ direction: 'between', amount: a, date: date.value, what: what.value.trim(), from: from.value, to: OTHER[from.value],
+        for: linked, receipt: r?.receipt, body: notes.value.trim() });
+      const errs = await save(path, rec, { base, message: r ? 'Money: payment between owners (changed)' : 'Money: payment between owners' });
+      if (errs.length) { err.textContent = errs.join('; '); return; }
+      close(); toast('Saved: not counted as spending');
+    };
+    return [h('div.grab'), h('h3', was ? 'Edit payment between owners' : r ? 'Change to a payment between owners' : 'One owner paid the other'),
+      h('p.small.muted', 'Not a business cost and not money in. It adds to what the payer has put in and takes it off the other owner, so the 50/50 split stays right.'),
+      r && !was ? h('p.small', { 'data-between-convert': '' }, `This changes "${r.what}" (${amt(r)}) from an expense into a payment between owners. It will no longer count as spending.`) : null,
+      target ? h('p.small', { 'data-between-for': '' }, `For: ${target.what}, ${amt(target)} paid by ${PAID_BY[target.paid_by] || target.paid_by} on ${niceDate(target.date)}`) : null,
+      h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); go(); } },
+        h('label', 'Amount'), amount,
+        h('label', 'Who paid'), from.el, toLine,
+        h('label', 'What it was for'), what,
+        h('label', 'Date'), date,
+        h('label', 'Notes'), notes,
+        err,
+        h('div.sheet-actions.row',
+          h('button.grow', { type: 'button', onclick: close }, 'Cancel'),
+          h('button.primary.grow', { type: 'submit', 'data-between-save': '' }, 'Save')))];
   }, { full: true });
 }
 
@@ -182,10 +237,21 @@ export function openEntry(r) {
   sheet(close => {
     const kv = [];
     const add = (k, v) => v && kv.push(h('dt', k), h('dd', v));
-    add('Amount', `${r.direction === 'in' ? 'In: ' : 'Out: '}${amt(r)}`);
+    const between = r.direction === 'between';
+    add('Amount', `${between ? 'Between owners: ' : r.direction === 'in' ? 'In: ' : 'Out: '}${amt(r)}`);
     add('Date', niceDate(r.date, true)); add('What', r.what);
-    add('Category', MONEY_CATEGORIES[r.category]); add('Who paid', PAID_BY[r.paid_by]); add('Paid back to', r.to);
-    add('From', MONEY_FROM[r.from]); add('Kind', IN_KINDS[r.in_kind]);
+    if (between) {
+      add('Paid', `${r.from} paid ${r.to}`);
+      add('Counts as', `Not spending. Adds ${amt(r)} to what ${r.from} has put in and takes it off ${r.to}.`);
+      const target = r.for && data().money.find(x => x.id === r.for);
+      add('For', target ? `${target.what} (${amt(target)}, ${niceDate(target.date)})` : r.for);
+    } else {
+      add('Category', MONEY_CATEGORIES[r.category]); add('Who paid', PAID_BY[r.paid_by]); add('Paid back to', r.to);
+      add('From', MONEY_FROM[r.from]); add('Kind', IN_KINDS[r.in_kind]);
+    }
+    // An expense one owner paid: what the other owner has paid towards it.
+    const shared = r.direction === 'out' && OTHER[r.paid_by] ? shareOf(r, data().money) : null;
+    if (shared) for (const x of shared.linked) add(`${x.from} paid ${x.to}`, `${amt(x)} on ${niceDate(x.date)}`);
     add('Item', r.item && `${r.quantity || '?'} ${r.unit || ''} ${r.item}`.replace(/\s+/g, ' '));
     add('Order', r.order); add('Contact', r.contact && contactName(r.contact));
     add('Tax flags', (r.flags || []).map(f => TAX_FLAGS[f]).join('; '));
@@ -195,6 +261,9 @@ export function openEntry(r) {
     return [h('div.row', h('div.grow'), h('button.ghost', { type: 'button', onclick: close, 'aria-label': 'Close' }, 'Close')),
       h('h3', r.what), h('dl.kv.card', ...kv), img,
       r.body ? h('p', { style: 'white-space:pre-wrap' }, r.body) : null,
-      h('div.sheet-actions.stack', h('button.primary.wide', { type: 'button', onclick: () => { close(); editEntry(r); } }, 'Edit'))];
+      h('div.sheet-actions.stack',
+        shared ? h('button.wide', { type: 'button', 'data-share': '', onclick: () => { close(); betweenEntry(null, { from: OTHER[r.paid_by], for: r.id, amount: shared.left_cents ? (shared.left_cents / 100).toFixed(2) : '', what: `${OTHER[r.paid_by]}'s share of: ${r.what}` }); } },
+          `${OTHER[r.paid_by]} paid ${r.paid_by} their share`) : null,
+        h('button.primary.wide', { type: 'button', onclick: () => { close(); editEntry(r); } }, 'Edit'))];
   }, { full: true });
 }
