@@ -11,7 +11,9 @@
 // The send gate (tools/send-gate.mjs) refuses anything that does not match
 // an approval exactly. An approved post goes on Muse's ready list
 // (data/social/ready-to-post.md) at the next run and Meta Muse posts it
-// (owners, 12 Dec 2026). Store changes and spending are done by hand.
+// (owners, 12 Dec 2026). Spending is done by hand. A store change with
+// store_change details is prepared by a build session in an unpublished
+// theme (owners, 13 Dec 2026; tools/store-gate.mjs); an owner publishes.
 import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp, capped } from '../util.js';
 import { data, save, state, onChange, photoUrl } from '../store.js';
 import { openFeedback } from './feedback.js';
@@ -23,9 +25,11 @@ const forMe = (a, me) => !a.for || a.for === me || a.for === 'Both' || a.for ===
 const when = s => s ? `${niceDate(s)} ${s.slice(11, 16)}` : '';
 export const RUN_TIMES = '7:40 am, 12:40 pm or 6:40 pm';
 // What approving does: an email is sent, an action is done, anything else
-// (a post, a store change, spending) is a yes that an owner then does by hand.
+// (spending, a store change with no details) is a yes that an owner then does
+// by hand. A store change that lists what will change (store_change) is
+// prepared by a build session in an unpublished theme; an owner publishes.
 // A new contact is added to the CRM by the app the moment it is approved.
-export const carriedOut = a => a.kind === 'contact' ? 'add' : a.kind === 'post' ? 'post' : a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : null;
+export const carriedOut = a => a.kind === 'contact' ? 'add' : a.kind === 'post' ? 'post' : a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : a.kind === 'store-change' && a.store_change ? 'store' : null;
 const CONTACT_FIELDS = [['name', 'Name'], ['person', 'Person to ask for'], ['town', 'Town'], ['phone', 'Phone'], ['email', 'Email'], ['instagram', 'Instagram'], ['website', 'Website']];
 
 // An action's details as plain lines, such as "Attendees: " and the addresses.
@@ -177,7 +181,7 @@ export function openApproval(a, opts = {}) {
       const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind', 'action_tool', 'action_args', 'platform', 'media', 'post_at'] });
       if (errs.length) { toast(errs[0]); return false; }
       const how = carriedOut(rec);
-      finish(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : 'Approved. One of you does it by hand.')
+      finish(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : how === 'store' ? 'Approved. Claude Code may prepare it for 24 hours. You publish it yourself.' : 'Approved. One of you does it by hand.')
         : status === 'rejected' ? 'Rejected' : 'Back to waiting');
       return true;
     };
@@ -215,7 +219,7 @@ export function openApproval(a, opts = {}) {
       add('To', a.to);
       add('Subject', a.subject);
       if (a.kind === 'post') { add('Platform', PLATFORMS[a.platform] || a.platform); add('Post at', a.post_at ? when(a.post_at) : 'Any time after approval'); }
-      add('Drafted by', `${a.drafted_by === 'Muse' ? 'Muse' : `${a.drafted_by} (an NVR agent)`}${a.drafted_at ? ', ' + when(a.drafted_at) : ''}`);
+      add('Drafted by', `${a.drafted_by === 'Muse' ? 'Muse' : a.drafted_by === 'build session' ? 'Claude Code (a build session)' : `${a.drafted_by} (an NVR agent)`}${a.drafted_at ? ', ' + when(a.drafted_at) : ''}`);
       add('Checked by', a.reviewed_by);
       add('For', a.for);
       add('Edited by', a.edited_by);
@@ -241,7 +245,7 @@ export function openApproval(a, opts = {}) {
         ? h('p.small.muted', { 'data-wait-sync': '' }, 'This draft has not reached GitHub yet. Approve it once it has sent (the next time you have signal), so the routines can see it was waiting first.')
         : a.status === 'awaiting'
         ? h('div.stack',
-            h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it', add: 'Approve and add to the CRM', post: 'Approve and post' }[carriedOut(a)] || 'Approve'),
+            h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it', add: 'Approve and add to the CRM', post: 'Approve and post', store: 'Approve for Claude to prepare' }[carriedOut(a)] || 'Approve'),
             h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')),
             run && run.length > 1 && nextInRun(run, a.path) ? h('button.ghost.wide', { type: 'button', 'data-skip': '', onclick: () => finish('') }, 'Skip for now') : null)
         : a.status === 'done' ? null
@@ -258,6 +262,13 @@ export function openApproval(a, opts = {}) {
           nc.fit ? [h('dt', 'Why a fit'), h('dd', nc.fit)] : null)] : null,
         a.action_tool ? [h('h2', 'What will be done'),
           h('dl.kv.card', { 'data-action': '' }, ...Object.entries(a.action_args || {}).flatMap(([k, v]) => [h('dt', label(k)), h('dd', show(v))]))] : null,
+        carriedOut(a) === 'store' ? [h('h2', 'What will change in the store'),
+          h('dl.kv.card', { 'data-store-change': '' },
+            h('dt', 'New theme'), h('dd', `${a.store_change.theme_name} (an unpublished copy; the live theme is not touched)`),
+            h('dt', 'Files'), h('dd', (a.store_change.files || []).join(', ')),
+            a.store_change.page ? [h('dt', 'Hidden page'), h('dd', `${a.store_change.page.title} (/pages/${a.store_change.page.handle}), not visible until you make it so`)] : null,
+            h('dt', 'To undo'), h('dd', a.store_change.undo || '')),
+          h('p.small.muted', 'Approving lets a Claude Code build session do exactly this, within 24 hours, and nothing else in the store. Nothing is published: you publish the theme yourself in Shopify. The routines never do this.')] : null,
         a.kind === 'post' ? [h('h2', 'Photo or video'), mediaEl(a.media)] : null,
         h('h2', a.kind === 'email' ? 'The email' : a.kind === 'post' ? 'The caption' : a.action_tool || nc ? 'Note from the agent' : 'The draft'),
         h('div.card.note', { 'data-draft': '' }, a.body || '(empty)'),
@@ -274,6 +285,7 @@ export function openApproval(a, opts = {}) {
         h('p.small.muted', { send: `This email is sent from the NVR mailbox to ${a.to}, exactly as shown, at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.`,
           do: `This is done exactly as shown at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.`,
           post: `This goes on Muse's ready list at the next run (${RUN_TIMES}). Muse posts it to ${PLATFORMS[a.platform] || a.platform} exactly as shown${a.post_at ? `, at ${when(a.post_at)}` : ''}. Until it is posted, Undo the decision stops it.` }[carriedOut(a)]
+          || (carriedOut(a) === 'store' ? 'For the next 24 hours a Claude Code build session may make the unpublished theme and the hidden page listed, and nothing else in the store. The live store does not change: you publish the theme yourself in Shopify. Undo the decision stops it.' : '')
           || 'This records your yes. Nothing is sent, posted, changed or paid by the app or the agents: one of you does it by hand.'),
         note,
         h('div.sheet-actions.row',

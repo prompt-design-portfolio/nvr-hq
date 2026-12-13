@@ -359,6 +359,12 @@ export const TYPES = {
       // The daily Bay report card (owners, 13 Dec 2026): the day it is for,
       // and the fingerprint of the exact card and caption the report program
       // built (nvr-bay's archive). Written by tools/bay-draft.mjs only.
+      // A store page prepared for an owner to publish (kind: store-change;
+      // owners, 13 Dec 2026): exactly what will change. theme_name is the new
+      // unpublished copy; files are the only theme files that may be added or
+      // edited in it; page is one hidden page (title, handle,
+      // template_suffix); undo says how to remove it all.
+      store_change: { type: 'object', label: 'Store change' },
       bay_day: { type: 'date', label: 'Bay report day' },
       bay_fingerprint: { type: 'text', label: 'Bay report fingerprint' },
       sources: { type: 'list', required: true, label: 'Sources' },
@@ -390,6 +396,25 @@ export const TYPES = {
         if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
       if (r.kind !== 'post' && (r.bay_day || r.bay_fingerprint)) e.push('bay_day and bay_fingerprint belong only on a post');
+      if (r.store_change && r.kind !== 'store-change') e.push('store_change belongs only on kind: store-change');
+      if (r.kind === 'store-change' && r.store_change) {
+        const c = r.store_change;
+        if (r.action_tool) e.push('a store change is not an action: a build session carries it out');
+        if (typeof c !== 'object' || Array.isArray(c)) e.push('store_change must list theme_name, files and undo');
+        else {
+          const extra = Object.keys(c).find(k => !['theme_name', 'files', 'page', 'undo'].includes(k));
+          if (extra) e.push(`store_change has an unknown entry: ${extra}`);
+          if (typeof c.theme_name !== 'string' || !c.theme_name.trim() || c.theme_name.length > 50) e.push('store_change needs theme_name, the name of the new unpublished theme (50 letters at most)');
+          if (!Array.isArray(c.files) || !c.files.length) e.push('store_change needs files, the theme files it adds or edits');
+          else for (const f of c.files) if (!/^(assets|blocks|config|layout|locales|sections|snippets|templates)\/[A-Za-z0-9._\/-]+$/.test(String(f)) || String(f).includes('..')) e.push(`"${f}" is not a theme file path`);
+          if (typeof c.undo !== 'string' || !c.undo.trim()) e.push('store_change needs undo: how to remove it');
+          if (c.page !== undefined) {
+            const p = c.page;
+            if (!p || typeof p !== 'object' || !p.title || !/^[a-z0-9-]+$/.test(String(p.handle || '')) || !/^[a-z0-9-]+$/.test(String(p.template_suffix || ''))) e.push('store_change page needs a title, a handle and a template_suffix (small letters, digits and dashes)');
+            else if (Object.keys(p).some(k => !['title', 'handle', 'template_suffix'].includes(k))) e.push('store_change page carries only title, handle and template_suffix');
+          }
+        }
+      }
       return e;
     },
   },

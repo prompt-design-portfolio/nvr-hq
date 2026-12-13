@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Store changes: Claude prepares, you publish', 'A Store change in Approvals now lists exactly what will change: a new unpublished theme, the files, a hidden page and how to undo it. Approve for Claude to prepare lets a build session do just that for 24 hours. Nothing is published: you publish the theme yourself in Shopify.'],
   ['Alerts with the app closed', 'More, Alerts: tap Get alerts with the app closed on each phone. Your switched-on alerts then arrive even with NVR HQ shut: after a new draft or a routine problem, and at 7:30 am. Corey switches it on in GitHub once (the guide says how).'],
   ['One owner paid the other', 'Money: open an expense one of you paid and tap "… paid … their share", or One owner paid the other. Not counted as spending, and the 50/50 stays right. An expense entered by mistake can be changed into one from Edit.'],
   ['Show mode', 'More, Waiting list, Show mode: make the event, tap Start show mode and hand the phone over. People sign themselves up, with no signal too; leaving needs your PIN.'],
