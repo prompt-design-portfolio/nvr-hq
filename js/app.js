@@ -1,5 +1,7 @@
 // NVR HQ: starts the hub, handles sign-in and moves between screens.
-import { h, icon } from './util.js';
+import { searchView, searchButton } from './views/search.js';
+import { checkForUpdate, watchForUpdates, applyUpdate, NEEDS_UPDATE } from './update.js';
+import { h, icon, onUpdateMessage } from './util.js';
 import { hasVault } from './vault.js';
 import * as store from './store.js';
 import { setupScreen, unlockScreen } from './views/gate.js';
@@ -11,7 +13,7 @@ import { capture, capturesView } from './views/capture.js';
 import { moreView } from './views/more.js';
 import { productsView } from './views/products.js';
 import { guideView } from './views/guide.js';
-import { approvalsView } from './views/approvals.js';
+import { approvalsView, awaitingFor } from './views/approvals.js';
 import { briefingsView } from './views/briefings.js';
 import { waitlistView } from './views/waitlist.js';
 import { dropsView } from './views/drops.js';
@@ -27,6 +29,7 @@ import { agentsView } from './views/agents.js';
 import { meetingView } from './views/meeting.js';
 import { prospectingView } from './views/prospecting.js';
 import { statusView } from './views/status.js';
+import { bayView } from './views/bay.js';
 import { marketingView } from './views/marketing.js';
 import { improveView } from './views/improve.js';
 import { feedbackButton, watchProblems } from './views/feedback.js';
@@ -79,14 +82,19 @@ function render(opts = {}) {
   else if (screen === 'news') newsView(main, ctx);
   else if (screen === 'prospecting') prospectingView(main, ctx);
   else if (screen === 'status') statusView(main, ctx);
+  else if (screen === 'bay') bayView(main, ctx);
   else if (screen === 'marketing') marketingView(main, ctx);
   else if (screen === 'improve') improveView(main, ctx);
+  // Home-screen shortcuts and things shared from other apps (Corey, 13 Dec
+  // 2026): Today, with the form open.
+  else if (screen === 'do') { history.replaceState(null, '', '#/today'); todayView(main, ctx); setTimeout(() => doAction(parts[1]), 0); }
   else if (screen === 'tour') { history.replaceState(null, '', '#/today'); todayView(main, ctx); setTimeout(startTour, 0); }
   else if (screen === 'agents') agentsView(main, ctx);
   else if (screen === 'meeting') meetingView(main, ctx, parts[1], parts[2]);
   else if (screen === 'library') libraryView(main, ctx, parts.slice(1).join('/'));
+  else if (screen === 'search') searchView(main, ctx);
   else todayView(main, ctx);
-  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing', 'improve', 'agents'].includes(screen)) ? 'page' : null }, icon(name), label);
+  const tab = (href, name, label) => h('a', { href, 'aria-current': screen === name || (name === 'crm' && screen === 'samples') || (name === 'more' && ['captures', 'products', 'guide', 'approvals', 'briefings', 'waitlist', 'drops', 'lab', 'designs', 'library', 'scorecard', 'mfg', 'money', 'stock', 'muse', 'news', 'prospecting', 'status', 'marketing', 'improve', 'agents', 'bay'].includes(screen)) ? 'page' : null }, icon(name), label);
   const nav = h('nav.tabs', { 'aria-label': 'Main' },
     tab('#/today', 'today', 'Today'), tab('#/crm', 'crm', 'CRM'),
     h('button.plus', { type: 'button', 'aria-label': 'Add: log a visit, capture or task', onclick: addMenu }, icon('plus')),
@@ -107,7 +115,7 @@ function render(opts = {}) {
     return;
   }
   const scrollY = opts.keepScroll === false ? 0 : window.scrollY;
-  root.replaceChildren(main, feedbackButton(), nav);
+  root.replaceChildren(...[main, screen === 'search' ? null : searchButton(), feedbackButton(), nav].filter(Boolean));
   if (opts.keepFocus || opts.keepScroll !== false) window.scrollTo(0, scrollY);
 }
 
@@ -134,6 +142,34 @@ function tokenScreen(S) {
     } }, 'Sign out this phone')));
 }
 
+async function doAction(what) {
+  if (what === 'visit') return logVisit(me);
+  if (what === 'capture') return capture(me);
+  if (what === 'share') {
+    let preset = {};
+    try {
+      const box = await caches.open('nvr-share-inbox');
+      const meta = await box.match('shared.json');
+      if (meta) preset.text = (await meta.json()).text || '';
+      const photo = await box.match('shared-photo');
+      if (photo) { const b = await photo.blob(); preset.file = new File([b], 'shared.jpg', { type: b.type || 'image/jpeg' }); }
+      await caches.delete('nvr-share-inbox'); // kept only until it is in the form
+    } catch {}
+    return capture(me, preset);
+  }
+}
+
+// The count of approvals waiting for this owner on the app's icon, where the
+// phone allows it (see the user guide: not on Android, and on iPhone only if
+// the app may show notifications, which NVR HQ does not ask for).
+function updateBadge() {
+  try {
+    const n = awaitingFor(me).length;
+    if (!navigator.setAppBadge) return;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  } catch {}
+}
+
 async function addMenu() {
   const { sheet } = await import('./util.js');
   sheet(close => [h('div.grab'), h('div.stack',
@@ -151,22 +187,25 @@ async function signedIn(session) {
     // Re-draw the current screen when data changes, unless a form is open.
     // Not while someone is typing in a search box either: it would close the keyboard.
     if (!document.querySelector('.sheet') && document.activeElement?.type !== 'search') render({ keepScroll: true });
+    updateBadge();
   });
   window.addEventListener('hashchange', () => { if (location.hash !== lastHash) { lastHash = location.hash; render({ keepScroll: false }); } });
   render();
   store.sync();
-  window.addEventListener('online', () => store.sync());
+  checkForUpdate();
+  window.addEventListener('online', () => { store.sync(); checkForUpdate(); });
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = Date.now();
     else if (Date.now() - hiddenAt > LOCK_AFTER_MS && hiddenAt) location.reload();
-    else store.sync();
+    else { store.sync(); checkForUpdate(); }
   });
   setInterval(() => { if (!document.hidden) store.sync(); }, 120000);
 }
 
 function boot() {
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').then(watchForUpdates).catch(() => {});
+  onUpdateMessage(NEEDS_UPDATE, applyUpdate);
   if (hasVault()) unlockScreen(root, signedIn);
   else setupScreen(root, signedIn);
 }

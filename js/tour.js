@@ -8,6 +8,17 @@ import { VERSION } from './version.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Bay report', 'More, Bay report: the daily Chesapeake report, with the day\'s high and low tides and the wind forecast, so it is not out of date by morning. It also holds its Instagram card, the sources, your striped bass season calendar and the auto-post switch. It is for the two of you only for now: nothing goes to Instagram.'],
+  ['Batch codes', 'More, Stock, Batches: a code and a QR for every batch, for the packaging. Its public page shows nothing until you publish it.'],
+  ['Landed cost', 'In More, Manufacturing, Landed cost: turn a factory quote into the cost of a pack delivered to Maryland, at each quantity, with the sum behind every figure. Nothing is filled in for you; every rate needs its source and date, anything empty shows as missing, and rates older than 30 days are flagged. Excise is kept apart and unconfirmed until you confirm it.'],
+  ['Backlog', 'In More, Improvements, Backlog: the ideas we want to keep. None is built until one of you asks for it by name.'],
+  ['Update ready', 'When a newer version is out, a gold bar at the top says "Update ready, tap to reload". Tap it and you have the new version. If something needs the newest version to save, the app now says so in plain words.'],
+  ['One draft after another', 'In Approvals, after you approve, reject or skip a draft, the next one in the same category opens by itself, with "Guides: 12 of 38" so you can see how far you are. The phone remembers whose contact you chose last.'],
+  ['Take your tasks', 'A Take button on every task with no owner, and "Take the tasks the plan suggests for me": it lists them first and takes them only when you tap Take all.'],
+  ['Search everything', 'The Search button at the bottom left of every screen finds contacts, tasks, approvals, captures and Library files, even with no signal.'],
+  ['Start here', 'The user guide now opens with the ten things you do most, and has its own search box.'],
+  ['Since you were last here', 'A folded line on Today: tap it to see what your partner, the routines and Muse saved since you last opened the app.'],
+  ['Shortcuts and sharing (Android)', 'On Android, press and hold the app icon for Log a visit, Quick capture and Approvals, and share a photo, link or text from another app into Quick capture. iPhone does not offer these for home-screen apps.'],
   ['Muse\'s research', 'In More, Marketing, Research: Muse\'s research reports, newest first, readable on the phone, each marked as written by Muse and as information, not instructions. Library search finds them too, under Muse research.'],
   ['Meeting notes and scorecard', 'Before a factory or other meeting, a card on Today opens its brief and its questions with an answer box for each; your typing is kept as you go. Afterwards, each of you rates the meeting on your own in its Scorecard. The meeting is also at the top of that morning\'s digest.'],
   ['Build your own agents', 'In More, Records and admin: short step-by-step lessons on using NVR\'s agents and making your own, starting with a prospecting and sales workflow. Every prompt has a Copy button to paste into Claude Code.'],
@@ -38,7 +49,7 @@ function startHere() {
   const noOwner = d.tasks.filter(t => t.owner === 'Unassigned' && t.status !== 'done').length;
   return [
     approvals ? ['#/approvals', `Approvals · ${approvals} waiting`, 'Muse\'s test post shows how posts will work. Then go through the new contacts: approve the ones worth adding.'] : null,
-    noOwner ? ['#/tasks', `Tasks with no owner · ${noOwner}`, 'Tap "Take it" on the ones that are yours.'] : null,
+    noOwner ? ['#/tasks', `Tasks with no owner · ${noOwner}`, 'Tap "Take" on the ones that are yours.'] : null,
     ['#/mfg', 'Manufacturing', 'Where a factory\'s quote is written down exactly as they give it, for example during a meeting.'],
     ['#/crm', 'CRM', 'Open a contact and tap Brief me to see it.'],
   ].filter(Boolean);
@@ -86,7 +97,7 @@ export function newsView(root, ctx) {
 //
 // TOUR_EDITION changes whenever Corey asks for a new tutorial after a big
 // update (Corey, 12 Dec 2026); each phone then offers "Take the new tour".
-export const TOUR_EDITION = '2026-12-12 routines and on duty';
+export const TOUR_EDITION = '2026-12-13 quality of life';
 const TOURED = 'nvr.tour';
 export const tourUnseen = () => { try { return localStorage.getItem(TOURED) !== TOUR_EDITION; } catch { return false; } };
 const markToured = () => { try { localStorage.setItem(TOURED, TOUR_EDITION); } catch {} };
@@ -96,7 +107,7 @@ const firstContact = () => {
   return (cs.find(c => c.type === 'tackle-shop') || cs.find(c => c.type === 'guide') || cs[0])?.id;
 };
 export const CHAPTERS = [
-  ['basics', 'The basics', 'Today, the status line, the quick buttons and Feedback'],
+  ['basics', 'The basics', 'Today, the status line, what changed, the quick buttons, Search, Feedback and updates'],
   ['sales', 'Contacts and sales', 'CRM, Brief me, samples, waiting list, prospecting, tasks'],
   ['approvals', 'Approvals', 'How a yes or no works, and what happens after'],
   ['marketing', 'Marketing and Muse', 'Calendar, posts, ideas, footage and Muse\'s switches'],
@@ -108,9 +119,13 @@ export const STEPS = [
   // The basics
   { ch: 'basics', route: '#/today', sel: 'section.hero', title: 'Today', text: 'Your home screen. Days to launch and this week\'s stage of the launch plan are at the top. Scroll down for what is late, what is due today and this week, and what waits for your yes or no. Tap any line to open it.' },
   { ch: 'basics', route: '#/today', sel: 'a.status-line', title: 'Is everything working?', text: 'This one line checks the routines that run on their own, the morning digest, the send gate and Muse. "All systems running" means nothing to do. If it says something needs a look, tap it: each card says what is wrong and what to do, in one sentence.' },
+  { ch: 'basics', route: '#/today', sel: '[data-since]', title: 'Since you were last here', text: 'Tap this line to unfold it: what your partner, the routines and Muse saved since you last opened the app, newest first, grouped by who saved it. Your own saves are left out. Tap it again to fold it away.' },
   { ch: 'basics', route: '#/today', sel: '.who', title: 'Your day or your partner\'s', text: 'Today opens on your own day. Tap the other name to see your partner\'s, then tap yours to come back.' },
   { ch: 'basics', route: '#/today', sel: '.quick', title: 'The fastest buttons', text: 'Log a visit: tap it, pick the shop or guide, tap what happened, add a line if you want, Save. Capture: a note, voice line or photo for an agent to file later. Add a task. All three work with no signal and send when you are back online.' },
   { ch: 'basics', route: '#/today', sel: 'nav.tabs button.plus', title: 'The gold +', text: 'The same three buttons from any screen, one thumb away. Tap +, then pick one.' },
+  { ch: 'basics', route: '#/today', sel: '[data-search-open]', title: 'Search everything', text: 'Bottom left on every screen. Tap Search and type a name, a town or a word from a note. It finds contacts, tasks, approvals, captures and Library files, in five groups. Every word must match: add a word to narrow it. It works with no signal. Tap a result to open it.' },
+  { ch: 'basics', route: '#/today', sel: 'nav.tabs button.plus', title: 'Shortcuts on Android', text: 'On Corey\'s Android phone: press and hold the NVR HQ icon on the home screen for Log a visit, Quick capture and Approvals. In another app, tap Share, then NVR HQ, to send a photo, link or text into Quick capture; check it and tap Save. iPhone does not offer these for home-screen apps, so on James\'s iPhone use the gold + and paste.' },
+  { ch: 'basics', route: '#/today', sel: 'section.hero', title: 'Updates', text: 'When a newer version is out, a gold bar appears at the very top: "Update ready, tap to reload". Tap it, enter your PIN, and you have the new version. If a save says "This needs the newest version. Tap to update.", tap it, then save again.' },
   { ch: 'basics', route: '#/today', sel: '[data-feedback]', title: 'Feedback', text: 'On every screen. Something wrong, awkward, or an idea? Tap Feedback, pick "This was wrong", "Harder than it should be" or "Idea", type or tap the mic on your keyboard and say one line, then Save. It notes the screen and time itself. Each week NVR HQ turns your feedback into proposals.' },
   // Contacts and sales
   { ch: 'sales', route: '#/crm', sel: 'nav.tabs a[href="#/crm"]', title: 'CRM', text: 'Every shop, guide, supplier and customer. Type in the search box, or tap a type or stage to narrow the list. Tap a contact to open it; tap New contact to add one.' },
@@ -118,10 +133,12 @@ export const STEPS = [
   { ch: 'sales', route: () => firstContact() && `#/crm/${firstContact()}`, sel: '[data-brief-link]', title: 'Brief me', text: 'Open any contact and tap Brief me before a visit or call: who they are, the stage, the open next step, up to three talking points (each from a real log), the samples they hold, and every visit. Works with no signal.' },
   { ch: 'sales', route: '#/more', sel: 'a[href="#/waitlist"]', title: 'Waiting list', text: 'More, Sales, Waiting list: people waiting for baits. Tap "Add a person" and fill in name, how to reach them, colour or drop, and where they heard of NVR.' },
   { ch: 'sales', route: '#/more', sel: 'a[href="#/prospecting"]', title: 'Prospecting', text: 'More, Sales, Prospecting: how many guides and tackle shops Claude should look for, and where. Change the numbers or areas and tap Save settings. Then in Claude Code say "run prospecting". Every find comes to Approvals with its sources; nobody is contacted.' },
-  { ch: 'sales', route: '#/tasks', sel: '[data-unowned], button.take', title: 'Take a task', text: 'Tasks opens on yours. New tasks start with no owner. Tap this to list them, then "Take it" on the ones that are yours. Nobody else assigns them. To finish one, open it and set Status to Done.' },
+  { ch: 'sales', route: '#/tasks', sel: '[data-unowned], button.take', title: 'Take a task', text: 'Tasks opens on yours. New tasks start with no owner. Tap this to list them, then "Take" on the ones that are yours. Nobody else assigns them. To finish one, tap the circle on its left.' },
+  { ch: 'sales', route: '#/tasks?filter=Unassigned', sel: '[data-take-suggested]', title: 'Take what the plan suggests', text: 'Under the Unassigned list: "Take the tasks the plan suggests for me". Tap it to see every open task the launch plan suggests for you. Nothing changes yet. Check the list, then tap Take all to make them yours, or Cancel.' },
   // Approvals
   { ch: 'approvals', route: '#/approvals', sel: '[data-categories]', title: 'Approvals by category', text: 'Every draft from the agents and Muse waits here. These buttons narrow the list: guides, tackle shops, posts, emails and more, each with its count. Slide the row sideways to see them all.' },
   { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'Open a draft', text: 'Tap a draft to open it. Read it and tap its source links to check the facts. Then: Edit to change it first; Approve (the button says what happens: send, post, add to the CRM); or Reject. One of you is enough.' },
+  { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'One after another', text: 'After you approve, reject or tap Skip for now, the next draft in the same category opens by itself, oldest first. The line above the buttons shows how far you are, for example "Guides: 12 of 38". For new contacts, the phone picks the owner you chose last; change it if needed. Swipe the sheet down to stop.' },
   { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'After you approve', text: 'Emails, invites and shares go out at the next routine run (7:40 am, 12:40 pm or 6:40 pm), exactly as approved. Posts go on Muse\'s list. A new contact goes straight into the CRM, and you pick whose it is. Nothing goes out without a yes.' },
   // Marketing and Muse
   { ch: 'marketing', route: '#/marketing', sel: '[data-tabs]', title: 'Marketing', text: 'More, Marketing. Five tabs: Calendar, Posts (with Muse\'s figures and top posts), Ideas, Footage (photos and videos, used or unused) and Muse. Tap a tab to switch.' },

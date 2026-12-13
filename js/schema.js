@@ -342,6 +342,11 @@ export const TYPES = {
       platform: { type: 'enum', values: Object.keys(PLATFORMS), label: 'Platform' },
       media: { type: 'list', label: 'Photo or video' },
       post_at: { type: 'datetime', label: 'Post at' },
+      // The daily Bay report card (owners, 13 Dec 2026): the day it is for,
+      // and the fingerprint of the exact card and caption the report program
+      // built (nvr-bay's archive). Written by tools/bay-draft.mjs only.
+      bay_day: { type: 'date', label: 'Bay report day' },
+      bay_fingerprint: { type: 'text', label: 'Bay report fingerprint' },
       sources: { type: 'list', required: true, label: 'Sources' },
       ...stamp,
     },
@@ -362,6 +367,7 @@ export const TYPES = {
       if (r.kind === 'post') {
         if (!r.platform) e.push('a post needs a platform (instagram or facebook)');
         if (r.action_tool) e.push('a post is not an action: Muse posts it');
+        if (r.bay_day && !/^[0-9a-f]{64}$/.test(String(r.bay_fingerprint || ''))) e.push('a Bay report post needs its fingerprint');
         for (const m of r.media || []) if (!/^data\/(social|captures)\/[^\s]+\.(jpe?g|png|webp|heic|mp4|mov)$/i.test(String(m))) e.push(`media "${m}" must be a photo or video file in data/social/ or data/captures/`);
       } else if (r.kind === 'content') {
         // A content idea may name the platform it is meant for (Muse, 12 Dec
@@ -369,6 +375,7 @@ export const TYPES = {
         if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
         if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
+      if (r.kind !== 'post' && (r.bay_day || r.bay_fingerprint)) e.push('bay_day and bay_fingerprint belong only on a post');
       return e;
     },
   },
@@ -561,6 +568,37 @@ export const TYPES = {
       ...stamp,
     },
   },
+  // The Bay report's posting switch (owners, 13 Dec 2026): off unless an
+  // owner turns it on in the hub, and only after 14 Bay posts went out with
+  // an owner's daily approval. data/settings/bay.md.
+  'bay-settings': {
+    folder: 'data/settings',
+    fields: {
+      auto_post: { type: 'enum', required: true, values: ['on', 'off'], label: 'Post the Bay report automatically' },
+      auto_post_by: { type: 'enum', values: OWNERS, label: 'Changed by' },
+      auto_post_at: { type: 'datetime', label: 'Changed at' },
+      ...stamp,
+    },
+    check(r) { return r.auto_post === 'on' && (!r.auto_post_by || !r.auto_post_at) ? ['the switch says who turned it on and when'] : []; },
+  },
+  // What the daily check found in the morning's Bay report: written by
+  // tools/bay-draft.mjs, one file a day in data/system/bay/. Public data
+  // only; the hub, System status and the digest read it.
+  'bay-day': {
+    folder: 'data/system/bay',
+    fields: {
+      day: { type: 'date', required: true, label: 'Day' },
+      found: { type: 'enum', required: true, values: ['yes', 'no'], label: 'Report found' },
+      generated_at: { type: 'datetime', label: 'Report built at' },
+      post: { type: 'enum', values: ['drafted', 'skipped', 'auto', 'none'], label: 'Post' },
+      reasons: { type: 'list', label: 'Why' },
+      sources: { type: 'rows', label: 'Sources', of: { name: { type: 'text', required: true }, ok: { type: 'count' }, failed: { type: 'count' }, notes: { type: 'text' } } },
+      down: { type: 'list', label: 'Sources down for more than a day' },
+      season_flags: { type: 'list', label: 'Season calendar flags' },
+      fingerprint: { type: 'text', label: 'Fingerprint' },
+      ...stamp,
+    },
+  },
   'muse-switches': {
     folder: 'data/settings',
     fields: {
@@ -660,7 +698,10 @@ export const TYPES = {
   // body. Shown in Marketing, Research and the Library. Information only.
   'social-research': {
     folder: 'data/social/research',
-    fields: { title: { type: 'text', label: 'Title' }, ...stamp },
+    // Muse sometimes saves a plain report with no header (13 Dec 2026). That
+    // is accepted: the title is its first heading, the date its file name,
+    // and who saved it is in the save history.
+    fields: { title: { type: 'text', label: 'Title' }, updated_by: { ...stamp.updated_by, required: false }, updated_at: { ...stamp.updated_at, required: false } },
   },
   // A meeting brief or note Muse wrote for the owners; the text is the body.
   'social-note': {
@@ -702,6 +743,52 @@ export const TYPES = {
       origin: { type: 'text', label: 'Ships from (country)' },
       valid_until: { type: 'date', label: 'Valid until' },
       photos: { type: 'list', label: 'Photos' },
+      ...stamp,
+    },
+  },
+  // A landed-cost scenario (Corey, 13 Dec 2026): one quote, its costs to
+  // Maryland, owners' entries only. Rates are text numbers ("7.5" means 7.5%).
+  landed: {
+    folder: 'data/mfg/landed',
+    fields: {
+      quote: { type: 'text', required: true, label: 'Quote' },
+      name: { type: 'text', required: true, label: 'Scenario' },
+      kind: { type: 'enum', required: true, values: ['order', 'sample'], label: 'An order or a sample shipment' },
+      size: { type: 'enum', required: true, values: SIZES, label: 'Size' },
+      goods: { type: 'rows', label: 'Price at each quantity', of: { packs: { type: 'count', required: true }, price: { type: 'price' }, per: { type: 'enum', values: ['pack', 'bait', '1000 baits'] } } },
+      tooling: { type: 'money', label: 'Tooling' },
+      samples: { type: 'money', label: 'Samples' },
+      declared: { type: 'enum', values: ['quoted', 'entered'], label: 'Declared value' },
+      declared_value: { type: 'price', label: 'Declared value a pack' },
+      tariff_code: { type: 'text', label: 'Tariff code' },
+      tariff_confirmed_by: { type: 'text', label: 'Tariff code confirmed by' },
+      tariff_checked: { type: 'date', label: 'Tariff code checked' },
+      duty: { type: 'rows', label: 'Duty layers', of: { name: { type: 'text', required: true }, rate: { type: 'decimal' }, source: { type: 'text' }, checked: { type: 'date' } } },
+      fees: { type: 'rows', label: 'Customs fees', of: { name: { type: 'text', required: true }, rate: { type: 'decimal' }, amount: { type: 'money' }, min: { type: 'money' }, max: { type: 'money' }, source: { type: 'text' }, checked: { type: 'date' } } },
+      costs: { type: 'rows', label: 'Other costs', of: { kind: { type: 'enum', required: true, values: ['freight', 'insurance', 'payment', 'inspection', 'packaging', 'other'] }, name: { type: 'text' }, amount: { type: 'price' }, per: { type: 'enum', values: ['shipment', 'pack', 'payment'] }, payments: { type: 'count' }, percent: { type: 'decimal' }, of: { type: 'enum', values: ['goods', 'declared'] }, source: { type: 'text' }, checked: { type: 'date' } } },
+      reject: { type: 'decimal', label: 'Reject allowance %' },
+      reject_source: { type: 'text', label: 'Reject allowance rests on' },
+      reject_checked: { type: 'date', label: 'Reject allowance checked' },
+      excise_rate: { type: 'decimal', label: 'Excise rate %' },
+      excise_basis: { type: 'price', label: 'Excise basis a pack' },
+      excise_source: { type: 'text', label: 'Excise source' },
+      excise_checked: { type: 'date', label: 'Excise checked' },
+      excise_status: { type: 'enum', values: ['unconfirmed', 'confirmed'], label: 'Excise' },
+      ...stamp,
+    },
+    check: r => {
+      const e = [];
+      if (r.declared === 'entered' && !r.declared_value) e.push('a declared value a pack is needed when it is entered');
+      if (r.declared_value && r.declared !== 'entered') e.push('a declared value a pack goes with "entered"');
+      if (r.reject !== undefined && Number(r.reject) >= 100) e.push('the reject allowance must be below 100%');
+      return e;
+    },
+  },
+  // What NVR receives on each sales channel, for margins (owners' entries).
+  channels: {
+    folder: 'data/money/settings',
+    fields: {
+      channels: { type: 'rows', required: true, label: 'Channels', of: { name: { type: 'text', required: true }, basis: { type: 'enum', required: true, values: ['retail', 'share', 'fixed'] }, share: { type: 'decimal' }, fixed: { type: 'money' }, fee_percent: { type: 'decimal' }, fee_fixed: { type: 'money' }, source: { type: 'text' }, checked: { type: 'date' } } },
       ...stamp,
     },
   },
@@ -817,10 +904,38 @@ export const TYPES = {
       colour: { type: 'text', required: true, label: 'Colour' },
       source: { type: 'enum', required: true, values: Object.keys(STOCK_SOURCES), label: 'Baits from' },
       from: { type: 'text', label: 'Pour or order' },
+      batch: { type: 'text', label: 'Batch code' },
       packs: { type: 'count', required: true, label: 'Packs made' },
       packaging: { type: 'rows', label: 'Packaging used', of: { item: { type: 'text', required: true }, quantity: { type: 'decimal', required: true }, unit: { type: 'text' } } },
       ...stamp,
     },
+  },
+  // Batch codes (owners, 13 Dec 2026): one per batch, poured or factory-made.
+  // The code is the file name; the public page shows only what publicBatch()
+  // in batch-core.js picks, and only after an owner publishes it.
+  batch: {
+    folder: 'data/stock/batches',
+    fields: {
+      code: { type: 'text', required: true, label: 'Batch code' },
+      date: { type: 'date', required: true, label: 'Date made' },
+      source: { type: 'enum', required: true, values: Object.keys(STOCK_SOURCES), label: 'Made by' },
+      from: { type: 'text', label: 'Pour session or order' },
+      size: { type: 'enum', required: true, values: SIZES, label: 'Size' },
+      colour: { type: 'text', required: true, label: 'Colour' },
+      recipe: { type: 'text', label: 'Recipe (Pour Lab)' },
+      quantity: { type: 'count', required: true, label: 'Baits in the batch' },
+      country: { type: 'text', required: true, label: 'Country of origin' },
+      material: { type: 'enum', required: true, values: ['PVC plastisol', 'TPE', 'other'], label: 'Material' },
+      page: { type: 'enum', required: true, values: ['unpublished', 'published'], label: 'Public batch page' },
+      page_by: { type: 'enum', values: ['Corey', 'James'], label: 'Page changed by' },
+      page_at: { type: 'text', label: 'Page changed at' },
+      ...stamp,
+    },
+    check: r => [
+      ...(/^NB-[A-Z]\d{3}-[57][A-Z]$/.test(String(r.code || '')) ? [] : ['the batch code must look like NB-L347-5A']),
+      ...(r.code && r.size && r.code[8] !== String(r.size)[0] ? ['the code\'s size does not match the size'] : []),
+      ...(r.page === 'published' && !(r.page_by && r.page_at) ? ['a published page needs who published it and when'] : []),
+    ],
   },
   stockout: {
     folder: 'data/stock/out',
@@ -930,6 +1045,8 @@ export function typeForPath(path) {
   if (/^data\/settings\/muse\.md$/.test(path)) return 'muse-switches';
   if (/^data\/settings\/prospecting\.md$/.test(path)) return 'prospecting';
   if (/^data\/settings\/routines\.md$/.test(path)) return 'duty';
+  if (/^data\/settings\/bay\.md$/.test(path)) return 'bay-settings';
+  if (/^data\/system\/bay\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return 'bay-day';
   if (/^data\/meetings\/[a-z0-9-]+\/meeting\.md$/.test(path)) return 'meeting';
   if (/^data\/meetings\/[a-z0-9-]+\/notes-(corey|james)\.md$/.test(path)) return 'meeting-notes';
   if (/^data\/meetings\/[a-z0-9-]+\/score-(corey|james)\.md$/.test(path)) return 'meeting-score';
@@ -950,12 +1067,15 @@ export function typeForPath(path) {
   if (/^data\/settings\/(corey|james)\.md$/.test(path)) return 'settings';
   if (/^data\/mfg\/quotes\/[^/]+\.md$/.test(path)) return 'quote';
   if (/^data\/mfg\/samples\/[^/]+\.md$/.test(path)) return 'sample';
+  if (/^data\/mfg\/landed\/[^/]+\.md$/.test(path)) return 'landed';
+  if (path === 'data/money/settings/channels.md') return 'channels';
   if (/^data\/mfg\/orders\/[^/]+\.md$/.test(path)) return 'order';
   if (/^data\/mfg\/deliveries\/[^/]+\.md$/.test(path)) return 'delivery';
   if (/^data\/money\/[^/]+\.md$/.test(path)) return 'money';
   if (/^data\/stock\/pours\/[^/]+\.md$/.test(path)) return 'pour';
   if (/^data\/stock\/packing\/[^/]+\.md$/.test(path)) return 'packing';
   if (/^data\/stock\/out\/[^/]+\.md$/.test(path)) return 'stockout';
+  if (/^data\/stock\/batches\/NB-[A-Z]\d{3}-[57][A-Z]\.md$/.test(path)) return 'batch';
   if (/^data\/feedback\/[^/]+\.md$/.test(path)) return 'feedback';
   if (/^data\/system\/errors\/[^/]+\.md$/.test(path)) return 'app-error';
   if (/^data\/improvements\/proposals\/[^/]+\.md$/.test(path)) return 'proposal';

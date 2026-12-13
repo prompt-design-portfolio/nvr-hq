@@ -3,20 +3,22 @@
 import { h, fill, icon, toast, sheet, nowStamp, fileStamp, niceDate, shrink } from '../util.js';
 import { data, save, photoUrl, state } from '../store.js';
 
-export function capture(me) {
+// preset: { text, file } from something shared into the app (Corey, 13 Dec 2026).
+export function capture(me, preset = {}) {
   sheet(close => {
-    const text = h('textarea', { placeholder: 'What do you want to remember? Tap the mic on your keyboard to talk.', 'aria-label': 'Capture', autofocus: true, rows: 5 });
+    const text = h('textarea', { placeholder: 'What do you want to remember? Tap the mic on your keyboard to talk.', 'aria-label': 'Capture', autofocus: true, rows: 5 }, preset.text || '');
     let photo = null;
     const preview = h('div');
-    const file = h('input.sr', { type: 'file', accept: 'image/*', 'aria-label': 'Add a photo', onchange: async e => {
-      const f = e.target.files[0]; if (!f) return;
+    const usePhoto = async f => {
       preview.replaceChildren(h('p.small.muted', 'Preparing photo…'));
       try {
         photo = await shrink(f);
         preview.replaceChildren(h('img.photo-thumb', { src: `data:image/jpeg;base64,${photo}`, alt: 'Photo to attach' }),
           h('button.ghost', { type: 'button', onclick: () => { photo = null; preview.replaceChildren(); } }, 'Remove photo'));
       } catch { preview.replaceChildren(h('p.field-error', 'That photo could not be read. Try another.')); }
-    } });
+    };
+    const file = h('input.sr', { type: 'file', accept: 'image/*', 'aria-label': 'Add a photo', onchange: e => { const f = e.target.files[0]; if (f) usePhoto(f); } });
+    if (preset.file) usePhoto(preset.file);
     const err = h('p.field-error', { role: 'alert' });
     const btn = h('button.primary.big.grow', { type: 'button', onclick: async () => {
       if (!text.value.trim() && !photo) { err.textContent = 'Type something or add a photo.'; return; }

@@ -12,6 +12,7 @@
 // version. The hub then fetches the latest, and if the two saves changed
 // different fields it combines them. If both changed the same field it asks
 // the owner which to keep. Nothing is overwritten without someone choosing.
+import { NEEDS_UPDATE, needsUpdate, showUpdateBar } from './update.js';
 import { GitHub, Offline, ApiError } from './github.js';
 import { putSealed, getSealed } from './vault.js';
 import { parseRecord, serializeRecord, parseYaml } from './record.js';
@@ -20,7 +21,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage|research)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting|routines)\.md|mfg\/(quotes|samples|orders|deliveries)\/[^/]+\.md|money\/[^/]+\.md|stock\/(pours|packing|out)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md|meetings\/[a-z0-9-]+\/(meeting|notes-corey|notes-james|score-corey|score-james)\.md)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage|research)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting|routines|bay)\.md|mfg\/(quotes|samples|orders|deliveries|landed)\/[^/]+\.md|money\/[^/]+\.md|money\/settings\/channels\.md|stock\/(pours|packing|out|batches)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md|bay\/\d{4}-\d{2}-\d{2}\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md|meetings\/[a-z0-9-]+\/(meeting|notes-corey|notes-james|score-corey|score-james)\.md)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -56,6 +57,28 @@ export async function start({ key, token, me, login }) {
   if (cache) Object.assign(S, { files: cache.files || {}, paths: cache.paths || {}, syncedAt: cache.syncedAt || null });
   S.queue = (await getSealed(key, 'queue').catch(() => null)) || [];
   changed();
+}
+// "Since you were last here": the time this phone last opened the app is kept
+// in its scrambled store; the saves since then are fetched once per opening
+// and kept too, so they still show with no signal.
+let sinceOnce = null;
+export function sinceLastOpen() {
+  if (sinceOnce) return sinceOnce;
+  sinceOnce = (async () => {
+    const prev = await getSealed(S.key, 'since').catch(() => null);
+    const opened = new Date().toISOString();
+    if (!prev?.openedAt) { await putSealed(S.key, 'since', { openedAt: opened }); return { first: true, commits: [] }; }
+    try {
+      const commits = await S.gh.commits(prev.openedAt);
+      await putSealed(S.key, 'since', { openedAt: opened, from: prev.openedAt, commits });
+      return { from: prev.openedAt, commits };
+    } catch {
+      // No signal: show what was fetched last time, and try from the same
+      // point next time.
+      return { from: prev.from || prev.openedAt, commits: prev.commits || [], offline: true };
+    }
+  })();
+  return sinceOnce;
 }
 const persistCache = () => putSealed(S.key, 'cache', { files: S.files, paths: S.paths, syncedAt: S.syncedAt });
 const persistQueue = () => putSealed(S.key, 'queue', S.queue);
@@ -219,7 +242,8 @@ export async function save(path, rec, { base = null, message, photo = null, phot
   }
   const { body, ...fields } = full;
   photos = photos || (photo ? [photo] : []);
-  const errs = isJson(path) ? labCheck(path, full, photos) : validate(type, fields);
+  const errs = !isJson(path) && !type ? [NEEDS_UPDATE] : isJson(path) ? labCheck(path, full, photos) : validate(type, fields);
+  if (errs[0] === NEEDS_UPDATE || needsUpdate(errs)) { showUpdateBar(NEEDS_UPDATE); return [NEEDS_UPDATE]; }
   if (errs.length) return errs;
   const inFlight = S.queue.find(o => o.path === path && o.sending);
   const op = {
@@ -542,15 +566,20 @@ export function data() {
     muse: recs(/^data\/settings\/muse\.md$/)[0] || null,
     prospecting: recs(/^data\/settings\/prospecting\.md$/)[0] || null,
     duty: recs(/^data\/settings\/routines\.md$/)[0] || null,
+    baySettings: recs(/^data\/settings\/bay\.md$/)[0] || null,
+    bayDays: recs(/^data\/system\/bay\/\d{4}-\d{2}-\d{2}\.md$/).sort((a, b) => b.day.localeCompare(a.day)),
     meetings: recs(/^data\/meetings\/[a-z0-9-]+\/meeting\.md$/),
     meetingNotes: recs(/^data\/meetings\/[a-z0-9-]+\/(notes|score)-(corey|james)\.md$/),
     quotes: recs(/^data\/mfg\/quotes\/[^/]+\.md$/),
     samples: recs(/^data\/mfg\/samples\/[^/]+\.md$/),
     orders: recs(/^data\/mfg\/orders\/[^/]+\.md$/),
     deliveries: recs(/^data\/mfg\/deliveries\/[^/]+\.md$/),
+    landed: recs(/^data\/mfg\/landed\/[^/]+\.md$/),
+    channels: recs(/^data\/money\/settings\/channels\.md$/)[0] || null,
     money: recs(/^data\/money\/[^/]+\.md$/),
     pours: recs(/^data\/stock\/pours\/[^/]+\.md$/),
     packing: recs(/^data\/stock\/packing\/[^/]+\.md$/),
+    batches: recs(/^data\/stock\/batches\/[^/]+\.md$/),
     stockout: recs(/^data\/stock\/out\/[^/]+\.md$/),
     numbers: recs(/^data\/scorecard\/\d{4}-\d{2}-\d{2}\.md$/),
     products: recs(/^data\/products\/[^/]+\.md$/).sort((a, b) => a.id.localeCompare(b.id)),

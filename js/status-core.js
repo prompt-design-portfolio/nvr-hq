@@ -255,6 +255,39 @@ function museCard(b, ends, sched, now) {
   return card;
 }
 
+// The Chesapeake Bay report (owners, 13 Dec 2026): what the daily check found
+// in the public report's archive (data/system/bay/<day>.md).
+function bayCard(b, now) {
+  const days = [...(b.bayDays || [])].filter(d => d && d.day).sort((a, z) => String(z.day).localeCompare(String(a.day)));
+  const card = { id: 'bay', title: 'Bay report', colour: 'green', lines: [], next: null };
+  const d = days[0];
+  if (!d) { card.colour = 'grey'; card.lines.push('Not checked yet: the daily check looks at each morning\'s Bay report once it is running.'); return card; }
+  const today = md(now).date;
+  const yesterday = md(now - DAY).date;
+  if (d.day < yesterday) {
+    card.colour = 'amber'; card.lines.push(`Last checked for ${d.day}; nothing since.`);
+    card.next = 'Check that the daily check is running (the routines above); it reads the Bay report each morning.';
+    return card;
+  }
+  card.lines.push(d.found === 'yes'
+    ? `${d.day === today ? 'Today' : d.day}: report found, made ${when(ms(d.generated_at), now)}. Post: ${({ drafted: 'drafted into Approvals', skipped: 'skipped', auto: 'posted under the standing exception', none: 'none' })[d.post] || d.post}.`
+    : `${d.day === today ? 'Today' : d.day}: no report in the archive.`);
+  for (const r of d.reasons || []) card.lines.push(`- ${r}`);
+  const bad = (d.sources || []).filter(s => !Number(s.ok) && Number(s.failed));
+  if (bad.length) card.lines.push(`Not reporting: ${bad.map(s => s.name).join(', ')}.`);
+  if ((d.down || []).length) {
+    card.colour = 'amber'; card.lines.push(`Down for more than a day: ${d.down.join(', ')}.`);
+    card.next = d.down.includes('The Bay report job')
+      ? 'Open the nvr-bay repository on GitHub, then Actions, and look at the last "Bay report" run.'
+      : 'Nothing to fix on our side: the page and card show it as not reporting. If it lasts a week, tell Claude so the station can be swapped.';
+  }
+  if ((d.season_flags || []).length) {
+    card.colour = 'amber'; card.lines.push(...d.season_flags.map(f => `Season calendar: ${f}`));
+    card.next ||= 'Open More, Bay report, Season calendar, and add or check the dates against Maryland DNR\'s striped bass page.';
+  }
+  return card;
+}
+
 function checksCard(ends, sched, now) {
   const last = newestWith(ends, 'full_check');
   const lines = [last ? `Full check: ${last.full_check === 'pass' ? 'passed' : 'FAILED'}, ${when(ms(last.finished_at || last.started_at), now)}.` : 'Full check: none recorded yet.',
@@ -271,7 +304,7 @@ function phoneCard(p, now) {
     `Saves waiting to send: ${p.waiting}.`];
   const card = { id: 'phone', title: 'This phone', colour: 'green', lines, next: null };
   if (p.problem) { card.colour = 'red'; lines.push(`Problem: ${p.problem}`); card.next = 'Open Today and deal with the save that could not be sent.'; }
-  else if (p.newer) { card.colour = 'amber'; card.next = 'Close the app completely and open it again to get the new version.'; }
+  else if (p.newer) { card.colour = 'amber'; card.next = 'Tap "Update ready" at the top of the screen. If it is not there, close the app completely and open it again.'; }
   else if (!p.syncedAt || now - ms(p.syncedAt) > DAY) { card.colour = 'amber'; card.next = 'Tap Sync now below, or check your signal.'; }
   return card;
 }
@@ -288,7 +321,7 @@ export function systemStatus(brain, { now = Date.now(), phone = null, forDigest 
   const ends = runs.filter(r => r.phase === 'end');
   const routines = ok ? sched.routines.map(r => routineCard(r, runs, sched, now))
     : [{ id: 'routine:schedule', title: 'Routines', colour: 'red', lines: ['The timetable (data/system/schedule.yaml) is missing or cannot be read, so nothing here can tell whether the routines ran.'], next: 'Open claude.ai/code on the NVRBaits repository and ask Claude to fix data/system/schedule.yaml; "npm run check" says what is wrong with it.' }];
-  const cards = [...routines, ...(forDigest ? [] : [digestCard(brain, sched, now)]), approvalsCard(brain, ends, sched, now), gateCard(brain, ends, sched, now), museCard(brain, ends, sched, now), checksCard(ends, sched, now), ...(phone ? [phoneCard(phone, now)] : [])];
+  const cards = [...routines, ...(forDigest ? [] : [digestCard(brain, sched, now)]), approvalsCard(brain, ends, sched, now), gateCard(brain, ends, sched, now), museCard(brain, ends, sched, now), bayCard(brain, now), checksCard(ends, sched, now), ...(phone ? [phoneCard(phone, now)] : [])];
   const needs = cards.filter(c => c.colour === 'red' || c.colour === 'amber').length;
   const paused = (sched.routines || []).filter(r => r.paused).length;
   const allPaused = paused && paused === (sched.routines || []).length;

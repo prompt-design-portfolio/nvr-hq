@@ -102,6 +102,7 @@ export const CATEGORIES = [
   ['other', 'Other', a => !['contact', 'post', 'content', 'email', 'message', 'calendar', 'drive', 'spend', 'store-change'].includes(a.kind)],
 ];
 export const categoryOf = a => CATEGORIES.find(([, , test]) => test(a))[0];
+const CAT_LABEL = Object.fromEntries(CATEGORIES.map(([k, l]) => [k, l]));
 
 export function approvalsView(root, ctx) {
   const all = data().approvals;
@@ -130,9 +131,36 @@ export function approvalsView(root, ctx) {
   if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - 16);
 }
 
-export function openApproval(a) {
+// Reviewing a queue (Corey, 13 Dec 2026): after a yes, a no or a skip, the
+// next draft waiting in the same category opens at once, and the sheet shows
+// how far through you are ("12 of 38"). The queue is fixed when you open the
+// first one, so the count does not jump as you decide.
+const byDrafted = (x, y) => (x.drafted_at || x.updated_at || '').localeCompare(y.drafted_at || y.updated_at || '');
+export function reviewRun(a, all = data().approvals) {
+  const cat = categoryOf(a);
+  return all.filter(x => x.status === 'awaiting' && categoryOf(x) === cat).sort(byDrafted).map(x => x.path);
+}
+export function nextInRun(run, path, all = data().approvals) {
+  const i = run.indexOf(path);
+  for (const p of run.slice(i + 1)) { const x = all.find(y => y.path === p); if (x && x.status === 'awaiting') return x; }
+  return null;
+}
+// The owner last chosen for a new contact, remembered on this phone.
+const OWNER_KEY = 'nvr.contactOwner';
+const lastOwner = () => { try { const v = localStorage.getItem(OWNER_KEY); return ['Corey', 'James'].includes(v) ? v : null; } catch { return null; } };
+const rememberOwner = v => { try { localStorage.setItem(OWNER_KEY, v); } catch {} };
+
+export function openApproval(a, opts = {}) {
+  const run = a.status === 'awaiting' ? (opts.run || reviewRun(a)) : null;
   sheet(close => {
     const me = data().me;
+    // Close, then open the next draft waiting in this category, if any.
+    const finish = msg => {
+      close();
+      const next = run ? nextInRun(run, a.path) : null;
+      if (next) { openApproval(next, { run }); if (msg) toast(msg); }
+      else if (msg || run) toast([msg, run && run.length > 1 ? `That was the last one in ${CAT_LABEL[categoryOf(a)]}.` : null].filter(Boolean).join(' '));
+    };
     const base = strip(a);
     const box = h('div');
     const panelOpen = () => box.isConnected;
@@ -148,9 +176,8 @@ export function openApproval(a) {
       // since this was opened, nothing is saved and the owner looks again.
       const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind', 'action_tool', 'action_args', 'platform', 'media', 'post_at'] });
       if (errs.length) { toast(errs[0]); return false; }
-      close();
       const how = carriedOut(rec);
-      toast(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : 'Approved. One of you does it by hand.')
+      finish(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : 'Approved. One of you does it by hand.')
         : status === 'rejected' ? 'Rejected' : 'Back to waiting');
       return true;
     };
@@ -176,7 +203,8 @@ export function openApproval(a) {
       if (!errs.length) errs = await save(`data/crm/${id}/contact.md`, contact, { message: `New contact from research: ${c.name}` });
       if (!errs.length) errs = await save(`data/crm/${id}/log/${fileStamp()}-${me.toLowerCase()}.md`, log, { message: `Added ${c.name}` });
       if (errs.length) { toast(errs[0]); return false; }
-      close(); toast(`Added to the CRM as ${owner}'s contact`);
+      rememberOwner(owner);
+      finish(`Added to the CRM as ${owner}'s contact.`);
       return true;
     };
 
@@ -214,11 +242,14 @@ export function openApproval(a) {
         : a.status === 'awaiting'
         ? h('div.stack',
             h('button.primary.big.wide', { type: 'button', onclick: approve }, { send: 'Approve and send', do: 'Approve and do it', add: 'Approve and add to the CRM', post: 'Approve and post' }[carriedOut(a)] || 'Approve'),
-            h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')))
+            h('div.row', h('button.big.grow', { type: 'button', onclick: edit }, 'Edit'), h('button.big.grow.danger', { type: 'button', onclick: reject }, 'Reject')),
+            run && run.length > 1 && nextInRun(run, a.path) ? h('button.ghost.wide', { type: 'button', 'data-skip': '', onclick: () => finish('') }, 'Skip for now') : null)
         : a.status === 'done' ? null
         : h('button.wide', { type: 'button', onclick: () => decide('awaiting') }, 'Undo the decision');
       const nc = a.kind === 'contact' ? (a.new_contact || {}) : null;
+      const pos = run ? run.indexOf(a.path) + 1 : 0;
       put(
+        pos && run.length > 1 ? h('p.small.muted', { 'data-progress': '' }, `${CAT_LABEL[categoryOf(a)]}: ${pos} of ${run.length}`) : null,
         h('h3', a.title),
         h('dl.kv.card', ...kv),
         nc ? [h('h2', 'The contact'), h('dl.kv.card', { 'data-new-contact': '' },
@@ -252,7 +283,7 @@ export function openApproval(a) {
 
     // A new contact: pick whose contact it is, then it is added at once.
     const approveContact = (rec) => {
-      const owner = chipGroup({ Corey: 'Corey', James: 'James' }, null, null, { label: 'Whose contact' });
+      const owner = chipGroup({ Corey: 'Corey', James: 'James' }, lastOwner(), null, { label: 'Whose contact' });
       const err = h('p.field-error', { role: 'alert' });
       put(h('h3', 'Add this contact?'), h('p', `"${rec.new_contact?.name || a.title}"`),
         h('p.small.muted', 'It goes into the CRM now as a Target. The app sends nothing and contacts no one.'),

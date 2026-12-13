@@ -3,13 +3,14 @@
 // with what became of it. Deciding here never builds or changes anything:
 // approved items wait until Corey starts a build.
 import { h, fill, icon, toast, sheet, nowStamp, niceDate, longDate, capped } from '../util.js';
-import { data, save } from '../store.js';
+import { data, save, readDoc } from '../store.js';
+import { renderMarkdown } from '../markdown.js';
 import { FEEDBACK_KINDS, PROPOSAL_KINDS, PROPOSAL_STATUS, SIZES_OF_WORK, MEASURES, RESULTS } from '../schema.js';
 import { feedbackStatus, FEEDBACK_STATUS, fmtMeasure } from '../improve-core.js';
 import { openFeedback } from './feedback.js';
 import { CONFIG } from '../github.js';
 
-const TABS = { week: 'This week', build: 'Build list', built: 'Built', feedback: 'Your feedback' };
+const TABS = { week: 'This week', build: 'Build list', built: 'Built', feedback: 'Your feedback', backlog: 'Backlog' };
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
 const byRank = (a, b) => String(b.week).localeCompare(String(a.week)) || (a.rank || 0) - (b.rank || 0);
 // Each record opens on GitHub (the private repository; both owners are signed in there).
@@ -20,7 +21,7 @@ export function improveView(root, ctx) {
   const tab = TABS[ctx.tab] ? ctx.tab : 'week';
   const d = data();
   const proposals = d.proposals || [];
-  const body = { week: weekTab, build: buildTab, built: builtTab, feedback: feedbackTab }[tab](d, proposals);
+  const body = { week: weekTab, build: buildTab, built: builtTab, feedback: feedbackTab, backlog: backlogTab }[tab](d, proposals);
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Improvements')),
     h('div.chips', { role: 'tablist', 'aria-label': 'Improvements', 'data-tabs': '' }, ...Object.entries(TABS).map(([k, label]) =>
@@ -131,4 +132,15 @@ function feedbackTab(d, all) {
         h('div.sub', `${FEEDBACK_KINDS[f.kind]} · ${f.by}, ${niceDate(f.at)} · ${f.screen}${f.record ? ' (a draft)' : ''}`),
         h('div.sub', { 'data-fb-status': st }, `${FEEDBACK_STATUS[st]}${f.pending ? ' · waiting to send' : ''}`)));
     }))) : h('p.empty', 'No feedback yet. Every screen has a Feedback button at the bottom right.')];
+}
+
+// Backlog (owners, 13 Dec 2026): ideas only, read from docs/backlog.md.
+// Nothing on it is built until an owner asks for it by name.
+function backlogTab() {
+  const body = h('div.doc', { 'data-backlog': '' }, h('p.small.muted', 'Loading…'));
+  readDoc('docs/backlog.md').then(r => {
+    body.replaceChildren(...renderMarkdown(r.text.replace(/^# .*\n/, '')),
+      r.fresh ? null : h('p.small.muted', 'Saved copy from the last sync.'));
+  }).catch(() => body.replaceChildren(h('p.small.muted', 'The backlog could not be loaded. Try again with signal.')));
+  return [h('p.small.muted', 'Ideas we want to keep. None is built until one of you asks for it by name.'), body];
 }

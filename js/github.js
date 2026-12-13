@@ -54,6 +54,8 @@ export class GitHub {
   repoInfo() { return this.req('GET', this.base); }
   tree() { return this.req('GET', `${this.base}/git/trees/${encodeURIComponent(this.cfg.branch)}?recursive=1`); }
   blob(sha) { return this.req('GET', `${this.base}/git/blobs/${sha}`); }
+  // The save history since a time (the newest 100 commits at most).
+  commits(since) { return this.req('GET', `${this.base}/commits?sha=${encodeURIComponent(this.cfg.branch)}&since=${encodeURIComponent(since)}&per_page=100`); }
   async file(path) {
     const r = await this.req('GET', `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(this.cfg.branch)}`);
     return { sha: r.sha, text: fromB64(r.content) };

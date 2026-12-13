@@ -157,6 +157,9 @@ button.main { display: block; min-height: 44px; padding: 0; border: 0; backgroun
 .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
 .sheet-actions { position: sticky; bottom: calc(-16px - var(--safe-b)); background: var(--black); padding: 12px 0 calc(16px + var(--safe-b)); margin-top: 16px; }
 
+/* ---------- update bar ---------- */
+#update-bar { position: fixed; left: 12px; right: 12px; top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 70; min-height: 48px; border: 0; border-radius: 12px; background: var(--gold); color: var(--black); font-weight: 700; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+
 /* ---------- toast ---------- */
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--nav-h) + 16px + var(--safe-b)); z-index: 60; display: flex; justify-content: center; pointer-events: none; }
 #toast .t { pointer-events: auto; background: var(--white); color: var(--black); border-radius: 12px; padding: 12px 16px; font-weight: 600; display: flex; gap: 14px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,0.5); max-width: 520px; }
@@ -278,6 +281,9 @@ label.check input { width: 22px; height: 22px; }
 ul.news { margin: 10px 0 0; padding-left: 18px; }
 ul.news li { margin: 6px 0; font-size: 15px; }
 details.news-more { margin-top: 10px; }
+details.since > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 4px; }
+details.since h3 { margin: 10px 0 4px; font-size: 15px; }
+details.since ul { margin: 0; padding-left: 18px; }
 details.news-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--gold); font-weight: 600; }
 details.news-more[open] > summary { margin-bottom: 4px; }
 .tour { position: fixed; inset: 0; z-index: 1000; }
@@ -358,6 +364,13 @@ dl.kv.figs dd.muted { font-weight: 400; font-size: 12px; color: var(--muted); }
   color: var(--white); font: inherit; font-size: 14px;
 }
 .feedback-fab svg { width: 18px; height: 18px; }
+.search-fab {
+  position: fixed; left: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 10px); z-index: 19;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border-radius: 22px; border: 1px solid var(--line); background: rgba(11, 11, 12, 0.92);
+  color: var(--white); text-decoration: none; font: inherit; font-size: 14px;
+}
+.search-fab svg { width: 18px; height: 18px; }
 .proposal .evidence { margin: 6px 0 0; padding-left: 18px; }
 .proposal .evidence li { font-size: 14px; word-break: break-word; }
 .proposal dl.kv { margin-top: 8px; }
@@ -381,3 +394,7 @@ dl.kv.figs dd.muted { font-weight: 400; font-size: 12px; color: var(--muted); }
 .score-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .score-row:last-child { border-bottom: 0; }
 .score-row .chips button { min-width: 48px; min-height: 44px; }
+
+/* Batch QR codes (Stock, Batches) */
+.qr { background: #fff; border-radius: 12px; padding: 8px; width: min(260px, 100%); margin: 8px auto; }
+.qr svg { display: block; width: 100%; height: auto; }

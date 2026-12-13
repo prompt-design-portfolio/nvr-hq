@@ -74,7 +74,11 @@ export function longDate(iso) { const d = new Date(iso + 'T12:00:00'); return `$
 
 // ---- toast with optional undo ----
 let toastTimer;
+// The update message (see update.js) always carries its Update button.
+let updateAction = null;
+export function onUpdateMessage(msg, run) { updateAction = { msg, run }; }
 export function toast(msg, action) {
+  if (!action && updateAction && msg === updateAction.msg) action = { label: 'Update', run: updateAction.run };
   const box = document.getElementById('toast');
   box.replaceChildren(h('div.t', { role: 'status' }, msg, action ? h('button', { onclick: () => { box.replaceChildren(); action.run(); } }, action.label) : null));
   clearTimeout(toastTimer);
@@ -121,6 +125,7 @@ const P = {
   tasks: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   visit: '<path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   note: '<path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5"/>',
   check: '<path d="M5 12l5 5L20 7"/>',

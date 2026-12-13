@@ -13,13 +13,14 @@ const DEPARTMENTS = [
     ['#/briefings', 'Briefings', 'The Sunday briefing and other notes from the agents'],
     ['#/scorecard', 'Scorecard', "This week against the launch targets; enter the week's numbers"],
     ['#/status', 'System status', 'Whether the routines, digest, send gate and Muse are working'],
-    ['#/improve', 'Improvements', 'Weekly proposals to make NVR HQ better, the build list, and your feedback', () => (n => n ? h('span.badge.gold', String(n)) : null)((data().proposals || []).filter(p => p.status === 'proposed' && p.vetted_at && !p.discuss).length)]]],
+    ['#/improve', 'Improvements', 'Weekly proposals to make NVR HQ better, the build list, your feedback and the backlog', () => (n => n ? h('span.badge.gold', String(n)) : null)((data().proposals || []).filter(p => p.status === 'proposed' && p.vetted_at && !p.discuss).length)]]],
   ['Sales', [
     ['#/samples', 'Samples out', 'Who holds samples, how long, and their feedback'],
     ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],
     ['#/prospecting', 'Prospecting', 'What Claude looks for when finding new guides and shops']]],
   ['Marketing', [
     ['#/marketing', 'Marketing', 'Calendar, posts and their figures, ideas, footage'],
+    ['#/bay', 'Bay report', 'The daily Chesapeake report, its sources, the season calendar and the auto-post switch'],
     ['#/muse', 'Muse', "Muse's switches and drafts waiting"],
     ['#/drops', 'Drops', 'Limited releases, early access and announcements']]],
   ['Finance', [

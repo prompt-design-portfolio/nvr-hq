@@ -1,13 +1,15 @@
 // Today: what this owner should do now, drawn from tasks, the launch plan,
 // CRM next steps and anything waiting for approval.
 import { h, fill, icon, today, addDays, daysBetween, niceDate, longDate, sundayOf, capped } from '../util.js';
-import { data, state, resolve, discard } from '../store.js';
+import { data, state, resolve, discard, sinceLastOpen } from '../store.js';
+import { sinceGroups } from '../since-core.js';
 import { taskRow, forPerson, newTask } from './tasks.js';
 import { logVisit, contactRow } from './crm.js';
 import { capture } from './capture.js';
 import { newsCard } from '../tour.js';
 import { meetingCards } from './meeting.js';
 import { statusLine } from './status.js';
+import { seasonReminder } from './bay.js';
 import { marketingSummary } from '../marketing-core.js';
 import { STAGE_LABELS } from '../schema.js';
 import { awaitingFor, approvalRow } from './approvals.js';
@@ -15,6 +17,28 @@ import { latestSunday, briefingRow } from './briefings.js';
 import { openDrop } from './drops.js';
 import { openOrder } from './orders.js';
 import { orderAlerts, stockReadyDate } from '../mfg-core.js';
+
+// "Since you were last here", collapsed by default (Corey, 13 Dec 2026).
+let since = null; // { from, groups, offline } once fetched
+let sinceOpen = false;
+function sinceCard(me) {
+  const el = h('details.card.since', { 'data-since': '', style: 'margin-top:14px', ontoggle: e => { sinceOpen = e.currentTarget.open; } });
+  if (sinceOpen) el.open = true;
+  const draw = s => {
+    const n = s ? s.groups.reduce((t, g) => t + g.items.length, 0) : 0;
+    el.replaceChildren(...[
+      h('summary', h('strong', 'Since you were last here'), h('span.muted', s ? ` · ${n ? `${n} change${n === 1 ? '' : 's'}` : 'nothing new'}` : ' · checking…')),
+      s?.offline ? h('p.small.muted', 'No signal: showing what was found last time.') : null,
+      s && !n ? h('p.small.muted', s.first ? 'This list starts from your next visit.' : `Nothing saved by ${me === 'Corey' ? 'James' : 'Corey'}, the routines or Muse since ${s.from ? niceDate(s.from.slice(0, 10)) + ' ' + new Date(s.from).toTimeString().slice(0, 5) : 'then'}.`) : null,
+      ...(s ? s.groups.map(g => h('div', { 'data-since-who': g.who },
+        h('h3', `${g.who} · ${g.items.length}`),
+        h('ul.small', ...g.items.slice(0, 8).map(i => h('li', i.what))),
+        g.items.length > 8 ? h('p.small.muted', `and ${g.items.length - 8} more`) : null)) : [])].filter(Boolean));
+  };
+  draw(since);
+  if (!since) sinceLastOpen().then(r => { since = { ...r, groups: sinceGroups(r.commits, me) }; if (el.isConnected) draw(since); }).catch(() => {});
+  return el;
+}
 
 export function todayView(root, ctx) {
   const d = data();
@@ -78,7 +102,9 @@ export function todayView(root, ctx) {
 
     newsCard(ctx.me, ctx),
     statusLine(),
+    seasonReminder(),
     ...meetingCards(t, addDays(t, 1)),
+    sinceCard(ctx.me),
     h('section.hero', { 'aria-label': 'Countdown to launch' },
       h('div.count', left === null ? '?' : left >= 0 ? String(left) : 'Live'),
       h('div', left === null ? 'Launch date missing from data/launch/schedule.yaml' : left >= 0 ? `days to launch · ${niceDate(launch)} at the latest` : 'Launched'),

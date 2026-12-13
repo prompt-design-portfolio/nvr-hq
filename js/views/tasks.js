@@ -55,7 +55,40 @@ export function taskRow(t, { showOwner = true, takeAs = null } = {}) {
       const errs = await save(t.path, { ...base, owner: takeAs }, { base, message: `${takeAs} takes: ${t.title}` });
       if (errs.length) toast(errs[0]);
       else toast(`Yours, ${takeAs}`, { label: 'Undo', run: () => save(t.path, { ...base }, { base: { ...base, owner: takeAs }, message: `Back to no owner: ${t.title}` }) });
-    } }, 'Take it') : null);
+    } }, 'Take') : null);
+}
+
+// "Take the tasks the plan suggests for me" (Corey, 13 Dec 2026): shows the
+// open, unassigned tasks whose plan_lead is this owner, and assigns them only
+// when the owner confirms. Nothing else ever sets an owner.
+export const suggestedFor = (tasks, me) => tasks.filter(t => t.status !== 'done' && t.owner === 'Unassigned' && t.plan_lead === me)
+  .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title));
+export function takeSuggested(me) {
+  const list = suggestedFor(data().tasks, me);
+  if (!list.length) { toast('The plan suggests no unassigned tasks for you.'); return; }
+  sheet(close => {
+    const err = h('p.field-error', { role: 'alert' });
+    const go = async e => {
+      e.currentTarget.disabled = true;
+      let n = 0;
+      for (const t of list) {
+        const fresh = data().tasks.find(x => x.path === t.path);
+        if (!fresh || fresh.owner !== 'Unassigned') continue; // taken by the other owner meanwhile
+        const base = strip(fresh);
+        const errs = await save(t.path, { ...base, owner: me }, { base, message: `${me} takes: ${t.title}` });
+        if (errs.length) { err.textContent = errs[0]; e.currentTarget.disabled = false; return; }
+        n++;
+      }
+      close(); toast(`You took ${n} task${n === 1 ? '' : 's'}.`);
+    };
+    return [h('div.grab'), h('h3', `The plan suggests these ${list.length} for you`),
+      h('p.small.muted', `Nothing is assigned until you tap the button below. Each becomes yours (${me}).`),
+      h('div.list', { 'data-suggested': '' }, ...list.map(t => h('div.item', h('div.main', h('div.title', t.title), h('div.sub', t.due ? niceDate(t.due) : 'No date'))))),
+      err,
+      h('div.sheet-actions.row',
+        h('button.grow', { type: 'button', onclick: close }, 'Cancel'),
+        h('button.primary.grow', { type: 'button', 'data-take-all': '', onclick: go }, `Take all ${list.length}`))];
+  });
 }
 
 export function openTask(t) {
@@ -146,6 +179,7 @@ export function tasksView(root, ctx) {
     ...groups.filter(([, items]) => items.length).map(([name, items]) => [
       h('h2', `${name} · ${items.length}`), h('div.list', ...capped(`tasks:${name}`, items.map(x => taskRow(x, { showOwner: who !== ctx.me, takeAs: ctx.me }))))]),
     open.length ? null : h('p.empty', 'Nothing open here.'),
+    (n => n && (who === 'Unassigned' || who === ctx.me) ? h('button.wide', { style: 'margin-top:18px', 'data-take-suggested': '', onclick: () => takeSuggested(ctx.me) }, `Take the tasks the plan suggests for me (${n})`) : null)(suggestedFor(d.tasks, ctx.me).length),
     who !== 'Unassigned' && who !== 'All' ? (n => n ? h('button.wide', { style: 'margin-top:18px', 'data-unowned': '', onclick: () => ctx.go({ filter: 'Unassigned' }) }, `${n} task${n > 1 ? 's have' : ' has'} no owner yet: take yours`) : null)(d.tasks.filter(x => x.status !== 'done' && x.owner === 'Unassigned').length) : null,
   );
 }

@@ -4,6 +4,7 @@
 import { h, fill, icon, toast, sheet, chipGroup, today, niceDate, fileStamp, photoPicker } from '../util.js';
 import { data, save, photoUrl, freePath } from '../store.js';
 import { SIZES, OUT_KINDS, STOCK_SOURCES } from '../schema.js';
+import { batchesSection, editBatch } from './batches.js';
 import { stockOnHand, stockOnOrder, stockReadyDate, handCost, factoryCost, baitsPerPack, dollars, MISSING } from '../mfg-core.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
@@ -44,6 +45,7 @@ export function stockView(root, ctx) {
       h(['late', 'no date'].includes(o.by) ? 'div.sub.late' : 'div.sub', `${o.number} · ${o.arrive ? `expected ${niceDate(o.arrive, true)}` : 'no arrival date'}${readyBy ? ` · ${o.by === 'in time' ? 'before' : o.by === 'late' ? 'after' : 'no date for'} the stock-ready date` : ''}`))))),
       readyBy ? h('p.small.muted', `By the stock-ready date (${niceDate(readyBy, true)}): ${byLaunch(oh.rows, onOrder)}`) : null]
       : h('p.empty', 'Nothing on order. Open production orders show here with what is still to come.'),
+    ...batchesSection(),
     h('h2', 'Cost per pack'),
     costs.length ? h('div.list', ...costs.map(c => h('button.item', { type: 'button', 'data-cost': `${c.source}|${c.size}|${c.colour || ''}`, onclick: () => showCost(c) },
       h('div.main', h('div.title', `${c.size}${c.colour ? ' ' + c.colour : ''}, ${c.source === 'hand' ? 'hand-poured' : `factory ${c.number}`}`),
@@ -159,7 +161,8 @@ export function editPour(r) {
         h('div.row', h('div.grow', h('label', 'Baits poured'), poured), h('div.grow', h('label', 'Rejected'), rejected)),
         h('label', 'Why rejected'), reason, h('label', 'Hours'), hours,
         h('label', 'Supplies used (for cost per pack)'), supplies.el,
-        h('label', 'Photos'), photos.el, h('label', 'Notes'), notes, err, actions(close, 'Save pour'))];
+        h('label', 'Photos'), photos.el, h('label', 'Notes'), notes, err, actions(close, 'Save pour'),
+        r && !r.pending && !data().batches.some(b => b.from === r.id) ? h('button.wide', { type: 'button', 'data-batch-from-pour': '', onclick: () => { close(); editBatch({ source: 'hand', from: r.id, date: r.date, size: r.size, colour: r.colour, quantity: r.poured - (r.rejected || 0) }); } }, 'Make a batch code for this pour') : null)];
   }, { full: true });
 }
 
@@ -174,22 +177,31 @@ export function editPacking(r) {
     const source = chipGroup(STOCK_SOURCES, r?.source || 'hand', null, { label: 'Baits from' });
     const packs = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: r?.packs ?? '', 'aria-label': 'Packs made' });
     const packaging = usedRows(r?.packaging, 'Packaging');
+    // Which batch the packs came from, so each pack carries its batch code.
+    const batches = [...data().batches].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const batch = h('select', { 'aria-label': 'Batch code', 'data-pack-batch': '', onchange: e => {
+      const b = batches.find(x => x.code === e.target.value);
+      if (b) { size.value = b.size; colour.value = b.colour; source.value = b.source; }
+    } }, h('option', { value: '' }, 'No batch code'), ...batches.map(b => h('option', { value: b.code, selected: r?.batch === b.code }, `${b.code}: ${b.size} ${b.colour}`)));
     const err = h('p.field-error', { role: 'alert' });
     const go = async () => {
       if (!size.value) { err.textContent = 'Choose the size.'; return; }
+      const bt = batches.find(x => x.code === batch.value);
+      if (bt && (bt.size !== size.value || bt.colour !== colour.value.trim())) { err.textContent = `Batch ${bt.code} is ${bt.size} ${bt.colour}; the size and colour must match it.`; return; }
       if (!baitsPerPack(data().products, size.value)) { err.textContent = 'No pack size for this size in the product files.'; return; }
       if (!colour.value.trim()) { err.textContent = 'Type the colour.'; return; }
       if (!whole(packs.value, 1)) { err.textContent = 'Type how many packs were made.'; return; }
       const [pk, e1] = packaging.read(); if (e1) { err.textContent = e1; return; }
       const base = r ? strip(r) : null;
       const path = r ? r.path : freePath('data/stock/packing', `${fileStamp()}-${me.toLowerCase()}`);
-      const rec = clean({ ...(base || {}), date: date.value, by: by.value, size: size.value, colour: colour.value.trim(), source: source.value, packs: Number(packs.value), packaging: pk });
+      const rec = clean({ ...(base || {}), date: date.value, by: by.value, size: size.value, colour: colour.value.trim(), source: source.value, batch: batch.value, packs: Number(packs.value), packaging: pk });
       const errs = await save(path, rec, { base, message: r ? 'Stock: update packing' : 'Stock: packing' });
       if (errs.length) { err.textContent = errs.join('; '); return; }
       close(); toast('Packing saved');
     };
     return [h('div.grab'), h('h3', r ? 'Edit packing' : 'Packing'), colourList(),
       h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); go(); } },
+        h('label', 'Batch code'), batch,
         h('label', 'Date'), date, h('label', 'Packed by'), by.el, h('label', 'Size'), size.el, per, h('label', 'Colour'), colour,
         h('label', 'Baits from'), source.el, h('label', 'Packs made'), packs,
         h('label', 'Packaging used (for cost per pack)'), packaging.el, err, actions(close, 'Save packing'))];
