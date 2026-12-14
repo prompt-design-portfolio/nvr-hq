@@ -40,13 +40,14 @@ async function latest() {
 }
 
 // Bay posts so far: Muse's results for a Bay approval.
-// A reminder on Today while the season calendar is empty or has not been
-// checked against DNR for 60 days, from this morning's Bay record.
+// A reminder on Today while the season calendar is empty, has not been
+// checked against DNR for 60 days, or this morning's automatic read of DNR's
+// page did not work, from the newest Bay record.
 export function seasonReminder() {
   const d = [...(data().bayDays || [])].sort((a, b) => String(b.day).localeCompare(String(a.day)))[0];
-  const f = (d?.season_flags || []).find(x => /season calendar is empty|not been checked/i.test(x));
+  const f = (d?.season_flags || []).find(x => /season calendar is empty|not been checked|automatic read/i.test(x));
   if (!f) return null;
-  return h('a.banner.warn', { href: '#/bay', 'data-season-reminder': '' }, `Striped bass calendar: ${f} Tap to fill it in from Maryland DNR.`);
+  return h('a.banner.warn', { href: '#/bay', 'data-season-reminder': '' }, `Striped bass calendar: ${f} Tap to check it against Maryland DNR.`);
 }
 
 export function bayPosts() {
