@@ -7,9 +7,12 @@ import { VERSION } from '../version.js';
 import { ALERT_TYPES } from '../alerts-core.js';
 import { alertsSupported, alertsAllowed } from '../alerts.js';
 import { pushOn, turnOnPush, turnOffPush } from '../push.js';
+import { isMarketing } from './approvals.js';
 
 // More, grouped like the departments of a company (Corey, 12 Dec 2026).
-const awaiting = () => (n => n ? h('span.badge.gold', String(n)) : null)(data().approvals.filter(a => a.status === 'awaiting').length);
+const badge = n => n ? h('span.badge.gold', String(n)) : null;
+const awaiting = () => badge(data().approvals.filter(a => a.status === 'awaiting' && !isMarketing(a)).length);
+const marketingAwaiting = () => badge(data().approvals.filter(a => a.status === 'awaiting' && isMarketing(a)).length);
 const DEPARTMENTS = [
   ["Owners' office", [
     ['#/approvals', 'Approvals', 'Drafts waiting for a yes or no', awaiting],
@@ -22,7 +25,7 @@ const DEPARTMENTS = [
     ['#/waitlist', 'Waiting list', 'People waiting for baits, and store sign-ups'],
     ['#/prospecting', 'Prospecting', 'What Claude looks for when finding new guides and shops']]],
   ['Marketing', [
-    ['#/marketing', 'Marketing', 'Calendar, posts and their figures, ideas, footage'],
+    ['#/marketing', 'Marketing', 'Calendar, posts and content approvals, figures, ideas, footage', marketingAwaiting],
     ['#/bay', 'Bay report', 'The daily Chesapeake report, its sources, the season calendar and the auto-post switch'],
     ['#/muse', 'Muse', "Muse's switches and drafts waiting"],
     ['#/drops', 'Drops', 'Limited releases, early access and announcements']]],

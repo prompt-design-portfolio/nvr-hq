@@ -106,10 +106,28 @@ export const CATEGORIES = [
   ['other', 'Other', a => !['contact', 'post', 'content', 'email', 'message', 'calendar', 'drive', 'spend', 'store-change'].includes(a.kind)],
 ];
 export const categoryOf = a => CATEGORIES.find(([, , test]) => test(a))[0];
+// Marketing's drafts (posts and content) have their own Approvals tab in
+// Marketing (Corey, 14 Dec 2026); the main Approvals screen holds the rest.
+export const isMarketing = a => categoryOf(a) === 'posts';
+export const MARKETING_APPROVALS = '#/marketing?tab=approvals';
 const CAT_LABEL = Object.fromEntries(CATEGORIES.map(([k, l]) => [k, l]));
 
 export function approvalsView(root, ctx) {
   const all = data().approvals;
+  const mkt = all.filter(a => isMarketing(a) && a.status === 'awaiting').length;
+  fill(root,
+    h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Approvals')),
+    h('p.small.muted', `Nothing leaves NVR without a yes here. Approved emails are sent, and approved invites and shares are done, at the next run (${RUN_TIMES}).`),
+    h('div.list', { style: 'margin-bottom:10px' }, h('a.item', { href: MARKETING_APPROVALS, 'data-marketing-approvals': '' },
+      h('div.main', h('div.title', 'Posts and content'), h('div.sub', 'In Marketing, Approvals. Approved posts go to Muse to post.')),
+      h(mkt ? 'span.badge.gold' : 'span.badge', String(mkt)))),
+    ...approvalsBody(ctx, all.filter(a => !isMarketing(a)), 'approvals'));
+  keepCategoryInSight(root);
+}
+
+// The Waiting and Decided chips, the category chips and the list, for the
+// main Approvals screen and for Marketing's own Approvals tab.
+export function approvalsBody(ctx, all, key) {
   const show = ctx.show || 'waiting';
   const waiting = all.filter(a => a.status === 'awaiting').sort((a, b) => (a.drafted_at || a.updated_at).localeCompare(b.drafted_at || b.updated_at));
   const decided = all.filter(a => a.status !== 'awaiting').sort((a, b) => (b.decided_at || b.updated_at).localeCompare(a.decided_at || a.updated_at));
@@ -117,20 +135,22 @@ export function approvalsView(root, ctx) {
   const counts = Object.fromEntries(CATEGORIES.map(([k]) => [k, inTab.filter(a => categoryOf(a) === k).length]));
   const cat = ctx.cat && counts[ctx.cat] ? ctx.cat : 'all';
   const list = cat === 'all' ? inTab : inTab.filter(a => categoryOf(a) === cat);
-  fill(root,
-    h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Approvals')),
-    h('p.small.muted', `Nothing leaves NVR without a yes here. Approved emails are sent, and approved invites and shares are done, at the next run (${RUN_TIMES}). Approved posts go to Muse to post.`),
+  const cats = CATEGORIES.filter(([k]) => counts[k]);
+  return [
     h('div.scroll-x', { role: 'group', 'aria-label': 'Which approvals' },
       h('button.chip', { 'aria-pressed': String(show === 'waiting'), onclick: () => ctx.go({ show: 'waiting' }) }, `Waiting ${waiting.length}`),
       h('button.chip', { 'aria-pressed': String(show === 'decided'), onclick: () => ctx.go({ show: 'decided' }) }, `Decided ${decided.length}`)),
-    inTab.length ? h('div.scroll-x', { role: 'group', 'aria-label': 'Category', 'data-categories': '', style: 'margin-top:8px' },
+    cats.length > 1 ? h('div.scroll-x', { role: 'group', 'aria-label': 'Category', 'data-categories': '', style: 'margin-top:8px' },
       h('button.chip', { 'aria-pressed': String(cat === 'all'), 'data-cat': 'all', onclick: () => ctx.go({ cat: 'all' }) }, `All ${inTab.length}`),
-      ...CATEGORIES.filter(([k]) => counts[k]).map(([k, label]) =>
+      ...cats.map(([k, label]) =>
         h('button.chip', { 'aria-pressed': String(cat === k), 'data-cat': k, onclick: () => ctx.go({ cat: k }) }, `${label} ${counts[k]}`))) : null,
     h('div', { style: 'height:14px' }),
-    list.length ? h('div.list', ...capped(`approvals:${show}:${cat}`, list.map(approvalRow)))
-      : h('p.empty', show === 'waiting' ? 'Nothing is waiting for a decision.' : 'No decisions yet.'));
-  // Keep the chosen category in sight in its sideways-scrolling row.
+    list.length ? h('div.list', { 'data-approval-list': key }, ...capped(`${key}:${show}:${cat}`, list.map(approvalRow)))
+      : h('p.empty', show === 'waiting' ? 'Nothing is waiting for a decision.' : 'No decisions yet.')];
+}
+
+// Keep the chosen category in sight in its sideways-scrolling row.
+export function keepCategoryInSight(root) {
   const on = root.querySelector('[data-categories] [aria-pressed="true"]');
   if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - 16);
 }

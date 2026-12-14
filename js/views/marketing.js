@@ -9,9 +9,9 @@ import { calendarItems, itemsOn, stageOn, postsWithFigures, topPosts, footage, m
 import { renderMarkdown } from '../markdown.js';
 import { museSwitches } from './muse.js';
 import { currentStatus } from './status.js';
-import { openApproval } from './approvals.js';
+import { openApproval, approvalsBody, keepCategoryInSight, isMarketing, MARKETING_APPROVALS } from './approvals.js';
 
-const TABS = { calendar: 'Calendar', posts: 'Posts', ideas: 'Ideas', footage: 'Footage', research: 'Research', muse: 'Muse' };
+const TABS = { calendar: 'Calendar', approvals: 'Approvals', posts: 'Posts', ideas: 'Ideas', footage: 'Footage', research: 'Research', muse: 'Muse' };
 const KIND_LABEL = { post: null, idea: 'Idea', drop: 'Drop', early: 'Early access', fixed: 'Fixed date' };
 const BADGE = { idea: 'badge', awaiting: 'badge.gold', approved: 'badge.gold', posted: 'badge.ok' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -29,12 +29,21 @@ function withOffset(local) {
 export function marketingView(root, ctx) {
   const tab = TABS[ctx.tab] ? ctx.tab : 'calendar';
   const d = data();
-  const body = { calendar: calendarTab, posts: postsTab, ideas: ideasTab, footage: footageTab, research: researchTab, muse: museTab }[tab](d, ctx);
+  const body = { calendar: calendarTab, approvals: approvalsTab, posts: postsTab, ideas: ideasTab, footage: footageTab, research: researchTab, muse: museTab }[tab](d, ctx);
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Marketing')),
     h('div.chips', { role: 'tablist', 'aria-label': 'Marketing', 'data-tabs': '' }, ...Object.entries(TABS).map(([k, label]) =>
       h('button.chip', { type: 'button', role: 'tab', 'aria-pressed': String(k === tab), 'aria-selected': String(k === tab), 'data-tab': k, onclick: () => ctx.go({ tab: k }) }, label))),
     ...body);
+  if (tab === 'approvals') keepCategoryInSight(root);
+}
+
+// ---- Approvals (Corey, 14 Dec 2026) ----------------------------------------------
+// Posts and content drafts, from Muse and the agents, waiting for a yes or no.
+// The same list, buttons and rules as the main Approvals screen.
+function approvalsTab(d, ctx) {
+  return [h('p.small.muted', { style: 'margin-top:10px' }, 'Posts and content waiting for a yes or no. Approved posts go to Muse to post, exactly as approved. Emails, contacts and the rest are in More, Approvals.'),
+    ...approvalsBody(ctx, (d.approvals || []).filter(isMarketing), 'marketing')];
 }
 
 // ---- Calendar -----------------------------------------------------------------
@@ -306,9 +315,9 @@ function researchTab(d, ctx) {
 // ---- Muse -----------------------------------------------------------------------
 function museTab(d, ctx) {
   const card = currentStatus().cards.find(c => c.id === 'muse');
-  const drafts = (d.approvals || []).filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting').length;
+  const drafts = (d.approvals || []).filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting' && isMarketing(a)).length;
   return [h('h2', 'Last activity'),
     h('div.card', { 'data-muse-activity': '' }, ...card.lines.map(l => h('p.small', l)), card.next ? h('p.small', h('strong', 'What to do: '), card.next) : null),
-    h('div.list', h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in Approvals')), h(drafts ? 'span.badge.gold' : 'span.badge', String(drafts)))),
+    h('div.list', h('a.item', { href: MARKETING_APPROVALS, onclick: () => ctx.go({ tab: 'approvals' }) }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in the Approvals tab')), h(drafts ? 'span.badge.gold' : 'span.badge', String(drafts)))),
     h('h2', 'Switches'), ...museSwitches(ctx)];
 }

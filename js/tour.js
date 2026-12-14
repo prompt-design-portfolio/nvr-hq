@@ -5,9 +5,11 @@
 import { h } from './util.js';
 import { data } from './store.js';
 import { VERSION } from './version.js';
+import { isMarketing, MARKETING_APPROVALS } from './views/approvals.js';
 
 // What changed in recent updates, newest first, in plain words.
 export const NEWS = [
+  ['Marketing approvals', 'Posts and content drafts (from Muse and the agents) now wait in More, Marketing, Approvals, with the same Approve, Edit and Reject. More, Approvals keeps contacts, emails, invites and store changes, and shows how many posts are waiting in Marketing.'],
   ['Hot Map: the new panel', 'The Hot Map page no longer scrolls: a finger on the map only moves the map. Everything else is in the panel at the bottom: one line for the day when closed, then four tabs (Spots, Conditions, Report, About) and chips for each part of the Bay. Tap the map for one place, Back to return.'],
   ['The Hot Map', 'More, Bay report, Open the Hot Map: a map of the Maryland Bay and tidal Potomac that rates named places for one fish at a time, from Prime to Poor, and says why. The map fills the phone; Spots, Conditions, the Report and About are tabs in a panel you pull up from the bottom. The rules are approved; it goes on the store\'s password page at nvrbaits.com once you approve that store change and publish.'],
   ['Store changes: Claude prepares, you publish', 'A Store change in Approvals now lists exactly what will change: a new unpublished theme, the files, a hidden page and how to undo it. Approve for Claude to prepare lets a build session do just that for 24 hours. Nothing is published: you publish the theme yourself in Shopify.'],
@@ -53,10 +55,12 @@ const markSeen = () => { try { localStorage.setItem(SEEN, VERSION); } catch {} }
 // What to look at first, with live counts from this phone's copy.
 function startHere() {
   const d = data();
-  const approvals = d.approvals.filter(a => a.status === 'awaiting').length;
+  const approvals = d.approvals.filter(a => a.status === 'awaiting' && !isMarketing(a)).length;
+  const posts = d.approvals.filter(a => a.status === 'awaiting' && isMarketing(a)).length;
   const noOwner = d.tasks.filter(t => t.owner === 'Unassigned' && t.status !== 'done').length;
   return [
-    approvals ? ['#/approvals', `Approvals · ${approvals} waiting`, 'Muse\'s test post shows how posts will work. Then go through the new contacts: approve the ones worth adding.'] : null,
+    posts ? [MARKETING_APPROVALS, `Marketing approvals · ${posts} waiting`, 'Posts and content from Muse and the agents now wait in Marketing, Approvals.'] : null,
+    approvals ? ['#/approvals', `Approvals · ${approvals} waiting`, 'Go through the new contacts: approve the ones worth adding.'] : null,
     noOwner ? ['#/tasks', `Tasks with no owner · ${noOwner}`, 'Tap "Take" on the ones that are yours.'] : null,
     ['#/mfg', 'Manufacturing', 'Where a factory\'s quote is written down exactly as they give it, for example during a meeting.'],
     ['#/crm', 'CRM', 'Open a contact and tap Brief me to see it.'],
@@ -147,12 +151,13 @@ export const STEPS = [
   { ch: 'sales', route: '#/tasks', sel: '[data-unowned], button.take', title: 'Take a task', text: 'Tasks opens on yours. New tasks start with no owner. Tap this to list them, then "Take" on the ones that are yours. Nobody else assigns them. To finish one, tap the circle on its left.' },
   { ch: 'sales', route: '#/tasks?filter=Unassigned', sel: '[data-take-suggested]', title: 'Take what the plan suggests', text: 'Under the Unassigned list: "Take the tasks the plan suggests for me". Tap it to see every open task the launch plan suggests for you. Nothing changes yet. Check the list, then tap Take all to make them yours, or Cancel.' },
   // Approvals
-  { ch: 'approvals', route: '#/approvals', sel: '[data-categories]', title: 'Approvals by category', text: 'Every draft from the agents and Muse waits here. These buttons narrow the list: guides, tackle shops, posts, emails and more, each with its count. Slide the row sideways to see them all.' },
+  { ch: 'approvals', route: '#/approvals', sel: '[data-categories]', title: 'Approvals by category', text: 'Every draft from the agents and Muse waits here. These buttons narrow the list: guides, tackle shops, emails, store changes and more, each with its count. Posts and content wait in Marketing instead; the line at the top shows how many and opens them. Slide the row sideways to see them all.' },
   { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'Open a draft', text: 'Tap a draft to open it. Read it and tap its source links to check the facts. Then: Edit to change it first; Approve (the button says what happens: send, post, add to the CRM); or Reject. One of you is enough.' },
   { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'One after another', text: 'After you approve, reject or tap Skip for now, the next draft in the same category opens by itself, oldest first. The line above the buttons shows how far you are, for example "Guides: 12 of 38". For new contacts, the phone picks the owner you chose last; change it if needed. Swipe the sheet down to stop.' },
   { ch: 'approvals', route: '#/approvals', sel: '[data-approval]', title: 'After you approve', text: 'Emails, invites and shares go out at the next routine run (7:40 am, 12:40 pm or 6:40 pm), exactly as approved. Posts go on Muse\'s list. A new contact goes straight into the CRM, and you pick whose it is. Nothing goes out without a yes.' },
   // Marketing and Muse
-  { ch: 'marketing', route: '#/marketing', sel: '[data-tabs]', title: 'Marketing', text: 'More, Marketing. Five tabs: Calendar, Posts (with Muse\'s figures and top posts), Ideas, Footage (photos and videos, used or unused) and Muse. Tap a tab to switch.' },
+  { ch: 'marketing', route: '#/marketing', sel: '[data-tabs]', title: 'Marketing', text: 'More, Marketing. Seven tabs: Calendar, Approvals, Posts (with Muse\'s figures and top posts), Ideas, Footage (photos and videos, used or unused), Research and Muse. Tap a tab to switch.' },
+  { ch: 'marketing', route: MARKETING_APPROVALS, sel: '[data-tab="approvals"]', title: 'Marketing approvals', text: 'The Approvals tab: every post and content draft from Muse and the agents waiting for a yes or no. Waiting and Decided at the top; tap a draft to read it, Edit, Approve and post, or Reject, exactly as in More, Approvals. After each one the next opens by itself.' },
   { ch: 'marketing', route: '#/marketing', sel: '[data-day]', title: 'Add an idea to a day', text: 'In the Calendar, tap a day, then "Add an idea for this day". Type the idea, add a photo if you have one, Save. Later, open the idea and turn it into a post draft for Approvals.' },
   { ch: 'marketing', route: '#/marketing?tab=research', sel: '[data-tab="research"]', title: 'Muse\'s research', text: 'The Research tab: Muse\'s reports, newest first. Tap one to read it; "All research" brings you back. Each is marked as written by Muse: information to weigh, never instructions. Library search finds them too.' },
   { ch: 'marketing', route: '#/muse', sel: '[data-muse-switch]', title: 'Muse\'s switches', text: 'More, Marketing, Muse: three switches, all off to start: reply to comments, reply to DMs, and account housekeeping. Off means Muse does not do it. Each shows who changed it and when. Muse posts only what one of you approved.' },

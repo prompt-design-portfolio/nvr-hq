@@ -5,6 +5,7 @@
 import { h, fill, icon, niceDate, nowStamp, toast } from '../util.js';
 import { data, save } from '../store.js';
 import { MUSE_SWITCHES } from '../schema.js';
+import { isMarketing, MARKETING_APPROVALS } from './approvals.js';
 
 const PATH = 'data/settings/muse.md';
 const when = s => s ? `${niceDate(s, true)} ${s.slice(11, 16)}` : '';
@@ -37,12 +38,12 @@ export function museSwitches(ctx) {
 }
 
 export function museView(root, ctx) {
-  const drafts = data().approvals.filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting').length;
+  const drafts = data().approvals.filter(a => a.drafted_by === 'Muse' && a.status === 'awaiting' && isMarketing(a)).length;
   fill(root,
     h('div.topbar', h('a.btn.ghost.back', { href: '#/more', 'aria-label': 'Back to More' }, icon('back')), h('h1', 'Muse')),
     h('p.small.muted', 'Meta Muse drafts posts, emails, texts, invites and content ideas, files your voice captures, and posts to Instagram only what one of you approves in Approvals. Its rules: docs/muse.md (Library).'),
     h('div.list',
-      h('a.item', { href: '#/approvals' }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in Approvals')), drafts ? h('span.badge.gold', String(drafts)) : h('span.badge', '0'))),
+      h('a.item', { href: MARKETING_APPROVALS }, h('div.main', h('div.title', 'Muse\'s drafts waiting'), h('div.sub', 'Approve, edit or reject them in Marketing, Approvals')), drafts ? h('span.badge.gold', String(drafts)) : h('span.badge', '0'))),
     h('h2', 'Switches'),
     ...museSwitches(ctx));
 }

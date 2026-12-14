@@ -10,6 +10,7 @@
 import { h, icon, toast, sheet, chipGroup, today, niceDate } from '../util.js';
 import { state, data, save } from '../store.js';
 import { GitHub, CONFIG } from '../github.js';
+import { MARKETING_APPROVALS } from './approvals.js';
 
 export const BAY_PAGE = '/nvr-bay/';
 export const HOT_MAP = '/nvr-bay/map/';
@@ -105,7 +106,7 @@ function postCard(r, day, posts) {
   const posted = posts.find(p => String(p.approval || '').includes(`${tday}-bay-report`));
   const lines = [];
   if (posted) lines.push(h('p', 'Posted ', h('a', { href: posted.link, target: '_blank', rel: 'noopener' }, fmt(posted.posted_at)), ' by Muse.'));
-  else if (ap) lines.push(h('p', `Today's card is in Approvals: ${ap.status}.`), h('a.btn', { href: '#/approvals' }, 'Open Approvals'));
+  else if (ap) lines.push(h('p', `Today's card is in Marketing, Approvals: ${ap.status}.`), h('a.btn', { href: MARKETING_APPROVALS }, 'Open Marketing approvals'));
   else if (day?.day === tday && day.post === 'skipped') lines.push(h('p', 'No post today: ', (day.reasons || []).join('; '), '.'));
   else lines.push(h('p.muted', 'No card for today yet. The daily check at 6:50 am puts it in Approvals.'));
   const cap = r?.card?.caption && !r.post?.skip ? r.card.caption : null;
