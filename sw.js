@@ -2,7 +2,7 @@
 // Only the app itself is cached here, never data: data lives in the scrambled
 // store. Shows the copy on the phone at once and fetches a fresh copy in the
 // background, so an update arrives on the next open.
-const CACHE = 'nvr-hq-shell-v45';
+const CACHE = 'nvr-hq-shell-v46';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'fonts/unbounded-latin.woff2',
   'icons/icon-192.png', 'icons/apple-touch-icon.png', 'vendor/js-yaml.mjs',
   'js/start-guard.js', 'js/app.js', 'js/util.js', 'js/schema.js', 'js/record.js', 'js/vault.js', 'js/github.js', 'js/store.js', 'js/merge.js', 'js/version.js',
