@@ -2,10 +2,10 @@
 // Only the app itself is cached here, never data: data lives in the scrambled
 // store. Shows the copy on the phone at once and fetches a fresh copy in the
 // background, so an update arrives on the next open.
-const CACHE = 'nvr-hq-shell-v43';
+const CACHE = 'nvr-hq-shell-v44';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'fonts/unbounded-latin.woff2',
   'icons/icon-192.png', 'icons/apple-touch-icon.png', 'vendor/js-yaml.mjs',
-  'js/app.js', 'js/util.js', 'js/schema.js', 'js/record.js', 'js/vault.js', 'js/github.js', 'js/store.js', 'js/merge.js', 'js/version.js',
+  'js/start-guard.js', 'js/app.js', 'js/util.js', 'js/schema.js', 'js/record.js', 'js/vault.js', 'js/github.js', 'js/store.js', 'js/merge.js', 'js/version.js',
   'js/views/gate.js', 'js/views/today.js', 'js/views/crm.js', 'js/views/tasks.js', 'js/views/capture.js', 'js/views/more.js', 'js/views/products.js', 'js/views/guide.js', 'js/markdown.js', 'js/views/approvals.js', 'js/views/waitlist.js', 'js/views/drops.js', 'js/views/lab.js', 'js/views/briefings.js', 'js/views/library.js', 'js/library-search.js', 'js/views/scorecard.js', 'js/scorecard-core.js', 'js/mfg-core.js', 'js/views/mfg.js', 'js/views/money.js', 'js/views/orders.js', 'js/views/stock.js', 'js/views/muse.js', 'js/views/brief.js', 'js/crm-core.js', 'js/tour.js', 'js/views/prospecting.js', 'js/views/status.js', 'js/status-core.js', 'js/views/marketing.js', 'js/marketing-core.js', 'js/views/improve.js', 'js/improve-core.js', 'js/views/feedback.js', 'js/views/agents.js', 'js/views/meeting.js', 'js/meeting-core.js', 'js/update.js', 'js/landed-core.js', 'js/views/landed.js',
   'js/views/bay.js', 'js/show-core.js', 'js/views/show.js', 'js/mileage-core.js', 'js/views/mileage.js', 'js/alerts-core.js', 'js/alerts.js', 'js/push.js', 'js/push-config.js', 'js/seal.js', 'js/batch-core.js', 'js/views/batches.js', 'js/vendor/qrcode.mjs', 'js/search-core.js', 'js/views/search.js', 'js/since-core.js',
   'vendor/three.min.js'];
@@ -62,10 +62,15 @@ self.addEventListener('fetch', e => {
   if (url.pathname.includes('/nvr-bay/')) return;
   // The update check must reach the live site, never this phone's copy.
   if (e.request.cache === 'no-store' || url.searchParams.has('check')) return;
+  // The background refresh is kept alive with waitUntil, so a fixed file is
+  // always saved for the next open even when the copy shown came from the cache.
+  let done;
+  e.waitUntil(new Promise(r => { done = r; }));
   e.respondWith(caches.open(CACHE).then(async cache => {
     const key = e.request.mode === 'navigate' ? 'index.html' : e.request;
     const hit = await cache.match(key, { ignoreSearch: true });
-    const fresh = fetch(e.request).then(r => { if (r.ok) cache.put(key, r.clone()); return r; }).catch(() => hit);
+    const fresh = fetch(e.request).then(async r => { if (r.ok) await cache.put(key, r.clone()); return r; }).catch(() => hit);
+    fresh.finally(done);
     return hit || fresh;
-  }));
+  }).catch(err => { done(); throw err; }));
 });
