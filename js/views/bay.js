@@ -4,7 +4,9 @@
 // daily check found (data/system/bay/), the auto-post switch
 // (data/settings/bay.md) and Muse's results come from the brain.
 // The season calendar lives in the public nvr-bay repository, because the
-// report program reads it there; only an owner edits it, from here.
+// report program reads it there. Each morning a script there fills in the
+// periods Maryland DNR's page gives for all areas of the Bay (owners, 14 Dec
+// 2026); owners add anything else from here. Claude agents never write it.
 import { h, icon, toast, sheet, chipGroup, today, niceDate } from '../util.js';
 import { state, data, save } from '../store.js';
 import { GitHub, CONFIG } from '../github.js';
@@ -165,7 +167,7 @@ async function seasonCard(r, ctx) {
   catch (e) { why = e.status === 404 || e.status === 403 ? 'Your access token does not reach nvr-bay yet. Add nvr-bay to your token (the setup guide, step 3), then sign in again.' : 'No signal: the calendar can only be read and changed online.'; }
   const dnr = r?.links?.dnr_regulations || 'https://dnr.maryland.gov/fisheries/Pages/sb_reg_maps.aspx';
   card.append(
-    h('p.small.muted', 'Copy the dates from Maryland DNR\'s striped bass page. The report shows only the status and DNR\'s link; with no entry for a day it says "check Maryland DNR for current rules". On a no-targeting day the card and caption never mention rockfish.'),
+    h('p.small.muted', 'It fills itself in each morning from Maryland DNR\'s regulations page: every period DNR gives for all areas of the Maryland Bay. Spring rules that change by stretch of water, and the tidal Potomac (set by the Potomac River Fisheries Commission), are left out, so those days say "check Maryland DNR". Add a period yourself for anything else. The report shows only the status and DNR\'s link; on a no-targeting day the card and caption never mention rockfish.'),
     h('a.small', { href: dnr, target: '_blank', rel: 'noopener' }, 'Maryland DNR striped bass rules'));
   if (!cal) { card.append(h('p.banner.warn', why)); return card; }
   const write = async (next, message) => {
@@ -173,13 +175,15 @@ async function seasonCard(r, ctx) {
     catch (e) { toast(e.status === 409 ? 'Someone else changed the calendar; open it again.' : e.message); }
   };
   const me = state().me;
+  if (cal.auto && !cal.auto.ok) card.append(h('p.banner.warn', { 'data-season-auto-failed': '' }, `This morning's read of DNR's page did not work: ${cal.auto.note}`));
   card.append(
-    h('p', cal.checked_at ? `Last checked against DNR by ${cal.checked_by}, ${niceDate(cal.checked_at.slice(0, 10))}.` : 'Never checked against DNR yet.'),
+    cal.auto?.last_ok_at ? h('p', { 'data-season-auto': '' }, `Last read from DNR's page automatically: ${niceDate(cal.auto.last_ok_at.slice(0, 10))}.`) : null,
+    h('p', cal.checked_at ? `Last checked against DNR by ${cal.checked_by}, ${niceDate(cal.checked_at.slice(0, 10))}.` : 'Not checked by an owner yet (not needed while the automatic read works).'),
     ...(cal.periods || []).slice().sort((a, b) => a.from.localeCompare(b.from)).map((p, i) => h('div.row.between', { 'data-period': p.from },
       h('div', h('p', `${niceDate(p.from)} to ${niceDate(p.to)}: ${STATUS_WORDS[p.status] || p.status}`),
         h('p.small.muted', `Area: ${p.regions?.length ? p.regions.map(id => REGIONS.find(x => x[0] === id)?.[1] || id).join(', ') : 'the whole Maryland Bay and tidal Potomac'}. `,
           p.source ? h('a', { href: p.source, target: '_blank', rel: 'noopener' }, 'DNR\'s page') : 'No DNR link.',
-          ` Checked by ${p.checked_by || p.added_by || '?'}, ${niceDate(String(p.checked_at || p.added_at || '').slice(0, 10)) || '?'}.`)),
+          p.auto ? ' Read from DNR\'s page each morning; removing it only lasts until the next read.' : '', ` Checked by ${p.checked_by || p.added_by || '?'}, ${niceDate(String(p.checked_at || p.added_at || '').slice(0, 10)) || '?'}.`)),
       h('button.small', { type: 'button', 'aria-label': 'Remove', onclick: () => confirm('Remove this period?') && write({ ...cal, periods: cal.periods.filter(x => x !== p) }, `Season calendar: period removed (${me}, NVR HQ)`) }, '✕'))),
     h('div.row.wrap',
       h('button.primary', { type: 'button', onclick: () => addPeriod(cal, write, me) }, icon('plus'), 'Add a period'),
