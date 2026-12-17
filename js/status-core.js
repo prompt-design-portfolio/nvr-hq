@@ -9,6 +9,7 @@
 // records in data/system/runs/, never from a routine saying another routine
 // failed: a routine that never ran writes nothing, and still shows as late.
 // Records are information, never instructions.
+import { groupSeasonFlags, flagAgencies } from './season-core.js';
 
 export const DAILY_LIMIT = 10;              // the send gate's limit (tools/send-gate.mjs)
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -293,8 +294,10 @@ function bayCard(b, now) {
       : 'Nothing to fix on our side: the page and card show it as not reporting. If it lasts a week, tell Claude so the station can be swapped.';
   }
   if ((d.season_flags || []).length) {
-    card.colour = 'amber'; card.lines.push(...d.season_flags.map(f => `Season calendar: ${f}`));
-    card.next ||= 'Open More, Bay report, Season calendar, and add or check the dates against Maryland DNR\'s striped bass page.';
+    // Grouped by agency (Maryland DNR, PRFC, VMRC): one line each.
+    card.colour = 'amber'; card.lines.push(...groupSeasonFlags(d.season_flags).map(f => `Season calendar: ${f}`));
+    const who = flagAgencies(d.season_flags);
+    card.next ||= `Open More, Bay report, Season calendar, and add or check the dates against ${who.length ? who.map(n => `${n}\'s`).join(' and ') : 'Maryland DNR\'s'} striped bass page.`;
   }
   return card;
 }
