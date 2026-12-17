@@ -17,7 +17,7 @@
 import { h, fill, icon, toast, sheet, chipGroup, niceDate, nowStamp, today, fileStamp, capped } from '../util.js';
 import { data, save, state, onChange, photoUrl } from '../store.js';
 import { openFeedback } from './feedback.js';
-import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, PLATFORMS, validate } from '../schema.js';
+import { APPROVAL_KINDS, APPROVAL_STATUS, CONTACT_TYPES, STAGES, PLATFORMS, NVR_INSTAGRAM, notMessage, validate } from '../schema.js';
 import { uniqueContactId } from './crm.js';
 
 const strip = r => { const { path, id, pending, ...rec } = r; return rec; };
@@ -30,6 +30,15 @@ export const RUN_TIMES = '7:40 am, 12:40 pm or 6:40 pm';
 // prepared by a build session in an unpublished theme; an owner publishes.
 // A new contact is added to the CRM by the app the moment it is approved.
 export const carriedOut = a => a.kind === 'contact' ? 'add' : a.kind === 'post' ? 'post' : a.kind === 'email' && !a.action_tool ? 'send' : a.action_tool ? 'do' : a.kind === 'store-change' && a.store_change ? 'store' : null;
+// An Instagram message (Corey, 16 Dec 2026): Muse may send it, word for word
+// to the accounts it names, only with "Send approved outbound DMs" on and when
+// an owner tells it which approved draft to send. Otherwise sent by hand.
+export const isIgMessage = a => a.kind === 'message' && a.platform === 'instagram';
+const outboundOn = () => data().muse?.outbound_dms === 'on';
+export const dmResults = a => {
+  const stem = String(a.path || '').replace(/\.md$/, '');
+  return (data().socialDms || []).filter(r => String(r.approval || '').replace(/\.md$/, '') === stem).sort((x, y) => String(x.sent_at).localeCompare(String(y.sent_at)));
+};
 const CONTACT_FIELDS = [['name', 'Name'], ['person', 'Person to ask for'], ['town', 'Town'], ['phone', 'Phone'], ['email', 'Email'], ['instagram', 'Instagram'], ['website', 'Website']];
 
 // An action's details as plain lines, such as "Attendees: " and the addresses.
@@ -198,10 +207,10 @@ export function openApproval(a, opts = {}) {
       const verb = { approved: 'Approved', rejected: 'Rejected', awaiting: 'Back to waiting' }[status];
       // The decision only counts for the text on screen: if the draft changed
       // since this was opened, nothing is saved and the owner looks again.
-      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind', 'action_tool', 'action_args', 'platform', 'media', 'post_at'] });
+      const errs = await save(a.path, rec, { base, message: `${verb}: ${a.title}`, mustMatch: ['body', 'subject', 'to', 'kind', 'action_tool', 'action_args', 'platform', 'media', 'post_at', 'recipients'] });
       if (errs.length) { toast(errs[0]); return false; }
       const how = carriedOut(rec);
-      finish(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : how === 'store' ? 'Approved. Claude Code may prepare it for 24 hours. You publish it yourself.' : 'Approved. One of you does it by hand.')
+      finish(status === 'approved' ? (how === 'send' ? `Approved. It is sent at the next run (${RUN_TIMES}).` : how === 'do' ? `Approved. It is done at the next run (${RUN_TIMES}).` : how === 'post' ? `Approved. Muse posts it after the next run (${RUN_TIMES}).` : how === 'store' ? 'Approved. Claude Code may prepare it for 24 hours. You publish it yourself.' : isIgMessage(rec) && notMessage(rec.body) ? 'Approved, but its text has notes, so Muse will not be given it: ask Muse to redraft it with the message only.' : isIgMessage(rec) && outboundOn() && (rec.recipients || []).length ? `Approved. It is on Muse's list after the next run (${RUN_TIMES}); Muse sends it only when one of you tells it to send this draft.` : 'Approved. One of you does it by hand.')
         : status === 'rejected' ? 'Rejected' : 'Back to waiting');
       return true;
     };
@@ -239,6 +248,15 @@ export function openApproval(a, opts = {}) {
       add('To', a.to);
       add('Subject', a.subject);
       if (a.kind === 'post') { add('Platform', PLATFORMS[a.platform] || a.platform); add('Post at', a.post_at ? when(a.post_at) : 'Any time after approval'); }
+      if (a.kind === 'message' && a.platform) add('Platform', PLATFORMS[a.platform] || a.platform);
+      if (isIgMessage(a)) {
+        const list = a.recipients || [];
+        kv.push(h('dt', 'Send to'), h('dd', { 'data-recipients': '' }, list.length
+          ? `${list.length} account${list.length === 1 ? '' : 's'}: ${list.map((x, i) => `${i + 1}. ${x}`).join(', ')}`
+          : 'No accounts named. Muse sends nothing for this draft; send it by hand, or Edit it to list the accounts.'));
+        for (const r of dmResults(a))
+          kv.push(h('dt', 'Sent'), h('dd', { 'data-dm-sent': '' }, `By Muse from ${r.account || NVR_INSTAGRAM}, ${when(r.sent_at)}: ${r.sent} sent${r.failed ? `, ${r.failed} not sent (${(r.failures || []).join('; ')})` : ''}`));
+      }
       add('Drafted by', `${a.drafted_by === 'Muse' ? 'Muse' : a.drafted_by === 'build session' ? 'Claude Code (a build session)' : `${a.drafted_by} (an NVR agent)`}${a.drafted_at ? ', ' + when(a.drafted_at) : ''}`);
       add('Checked by', a.reviewed_by);
       add('For', a.for);
@@ -305,6 +323,10 @@ export function openApproval(a, opts = {}) {
         h('p.small.muted', { send: `This email is sent from the NVR mailbox to ${a.to}, exactly as shown, at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.`,
           do: `This is done exactly as shown at the next run (${RUN_TIMES}). Until then, Undo the decision stops it.`,
           post: `This goes on Muse's ready list at the next run (${RUN_TIMES}). Muse posts it to ${PLATFORMS[a.platform] || a.platform} exactly as shown${a.post_at ? `, at ${when(a.post_at)}` : ''}. Until it is posted, Undo the decision stops it.` }[carriedOut(a)]
+          || (isIgMessage(a) ? (notMessage(a.body) ? 'Its text has notes that are not part of the message (a "---" line or "not part of the message"), and Muse sends the whole text, so it will not be listed for Muse: ask Muse to redraft it with the message only.'
+            : outboundOn() && (a.recipients || []).length
+            ? `This records your yes. Muse sends it from ${NVR_INSTAGRAM}, word for word, once to each of the ${a.recipients.length} account${a.recipients.length === 1 ? '' : 's'} listed, but only when one of you tells Muse to send this draft, after it is on Muse's list at the next run (${RUN_TIMES}). Nothing goes out by itself. Until Muse sends it, Undo the decision tells Muse not to: Muse checks before each account.`
+            : `This records your yes. ${outboundOn() ? 'It names no accounts, so Muse will not send it' : '"Send approved outbound DMs" is off (More, Muse), so Muse will not send it'}: one of you sends it by hand.`) : '')
           || (carriedOut(a) === 'store' ? 'For the next 24 hours a Claude Code build session may make the unpublished theme and the hidden page listed, and nothing else in the store. The live store does not change: you publish the theme yourself in Shopify. Undo the decision stops it.' : '')
           || 'This records your yes. Nothing is sent, posted, changed or paid by the app or the agents: one of you does it by hand.'),
         note,
@@ -343,6 +365,7 @@ export function openApproval(a, opts = {}) {
       const subject = a.kind === 'email' ? h('input', { value: a.subject || '', 'aria-label': 'Email subject' }) : null;
       const text = h('textarea', { rows: 12, 'aria-label': a.kind === 'post' ? 'Caption' : 'Draft text' }, a.body || '');
       const postAt = a.kind === 'post' ? h('input', { type: 'datetime-local', value: (a.post_at || '').slice(0, 16), 'aria-label': 'Post at' }) : null;
+      const recips = isIgMessage(a) ? h('textarea', { rows: 4, 'aria-label': 'Send to (Instagram accounts)', autocomplete: 'off' }, (a.recipients || []).join('\n')) : null;
       const err = h('p.field-error', { role: 'alert' });
       // An action's details: text, numbers and address lists can be changed
       // here; anything else is shown as it is (the agent redrafts it).
@@ -370,6 +393,10 @@ export function openApproval(a, opts = {}) {
         if (subject) { if (subject.value.trim()) rec.subject = subject.value.trim(); else delete rec.subject; }
         if (a.action_tool) rec.action_args = readArgs();
         if (postAt) { if (postAt.value) rec.post_at = withOffset(postAt.value); else delete rec.post_at; }
+        if (recips) {
+          const list = recips.value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).map(x => x.startsWith('@') ? x : `@${x}`);
+          if (list.length) rec.recipients = list; else delete rec.recipients;
+        }
         return rec;
       };
       put(h('h3', 'Edit the draft'),
@@ -377,11 +404,13 @@ export function openApproval(a, opts = {}) {
         subject ? [h('label', 'Subject'), subject] : null,
         inputs.length ? [h('h2', 'What will be done'), ...inputs.map(({ k, v, el }) => [h('label', label(k)), el || h('p.small', show(v))])] : null,
         postAt ? [h('label', 'Post at (empty: any time after approval)'), postAt] : null,
+        recips ? [h('label', 'Send to: Instagram accounts, one per line, like @name'), recips, h('p.small.muted', 'Muse sends only to the accounts listed here, and only with "Send approved outbound DMs" on.')] : null,
         h('label', a.action_tool ? 'Note' : a.kind === 'post' ? 'Caption' : 'Text'), text, err,
         h('div.sheet-actions.stack',
           h('button.primary.big.wide', { type: 'button', onclick: async () => {
-            const { body, edited_by, subject: subj, to: t, action_args, post_at } = changed();
+            const { body, edited_by, subject: subj, to: t, action_args, post_at, recipients } = changed();
             const extra = { body, edited_by, subject: subj };
+            if (recips) extra.recipients = recipients;
             if (postAt) extra.post_at = post_at;
             if (to) extra.to = t;
             if (a.action_tool) extra.action_args = action_args;

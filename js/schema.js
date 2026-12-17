@@ -61,7 +61,21 @@ export const WORKSTREAMS = {
 export const APPROVAL_KINDS = { contact: 'New contact', email: 'Email', calendar: 'Calendar invite', drive: 'Drive sharing', message: 'Message', post: 'Social post', content: 'Content plan or idea', 'store-change': 'Store change', spend: 'Spending', other: 'Other' };
 // Meta Muse, NVR's social media agent and secretary (owners, 12 Dec 2026).
 export const PLATFORMS = { instagram: 'Instagram', facebook: 'Facebook' };
-export const MUSE_SWITCHES = { reply_comments: 'Muse may reply to comments', reply_dms: 'Muse may reply to DMs', housekeeping: 'Muse may do account housekeeping (follow, like, hide spam comments)' };
+export const MUSE_SWITCHES = { reply_comments: 'Muse may reply to comments', reply_dms: 'Muse may reply to DMs', housekeeping: 'Muse may do account housekeeping (follow, like, hide spam comments)', outbound_dms: 'Send approved outbound DMs' };
+// Switches added later: a file without one means "off" (outbound_dms, owners,
+// 16 Dec 2026). reply_dms stays replies to incoming DMs only.
+export const MUSE_SWITCHES_OPTIONAL = ['outbound_dms'];
+// What each switch lets Muse do, shown under it in the app.
+export const MUSE_SWITCH_HELP = {
+  outbound_dms: 'Muse may send an Instagram message you approved in Approvals, word for word, once to each account the draft names, from @nvrbaits, and only when one of you tells it which approved draft to send. Off: you send approved messages by hand. "Muse may reply to DMs" is separate: it covers only replies to messages people send us.',
+};
+// NVR's own Instagram account: the only one Muse sends from.
+export const NVR_INSTAGRAM = '@nvrbaits';
+// Text that is not part of an Instagram message: a "---" line, or a line
+// saying what follows is not part of it (Muse's notes for the owners). Such a
+// draft is never listed for Muse to send.
+export const notMessage = body => /^\s*-{3,}\s*$/m.test(String(body || '')) || /not part of the message/i.test(String(body || ''));
+export const IG_HANDLE = /^@[A-Za-z0-9._]{1,30}$/;
 export const IDEA_STATUS = { idea: 'Idea', drafted: 'Turned into a draft', dropped: 'Dropped' };
 export const MUSE_ACTIVITY = { 'reply-comment': 'Replied to a comment', 'reply-dm': 'Replied to a DM', housekeeping: 'Account housekeeping' };
 export const APPROVAL_STATUS = { awaiting: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected', done: 'Carried out' };
@@ -356,6 +370,10 @@ export const TYPES = {
       platform: { type: 'enum', values: Object.keys(PLATFORMS), label: 'Platform' },
       media: { type: 'list', label: 'Photo or video' },
       post_at: { type: 'datetime', label: 'Post at' },
+      // An Instagram message (kind: message, platform: instagram): the exact
+      // accounts it goes to, one @handle each (Corey, 16 Dec 2026). Muse
+      // sends only to these, and only with "Send approved outbound DMs" on.
+      recipients: { type: 'list', label: 'Send to (Instagram accounts)' },
       // The daily Bay report card (owners, 13 Dec 2026): the day it is for,
       // and the fingerprint of the exact card and caption the report program
       // built (nvr-bay's archive). Written by tools/bay-draft.mjs only.
@@ -395,12 +413,21 @@ export const TYPES = {
         if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
         if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.kind === 'message') {
-        // A message may say which app it is for, such as an Instagram DM an
-        // owner sends by hand (Muse, 16 Dec 2026). It is never posted.
+        // A message may say which app it is for, such as an Instagram DM
+        // (Muse, 16 Dec 2026). It is never posted. An Instagram one may name
+        // the exact accounts it goes to (Corey, 16 Dec 2026).
         if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
         if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
       if (r.kind !== 'post' && (r.bay_day || r.bay_fingerprint)) e.push('bay_day and bay_fingerprint belong only on a post');
+      if (Array.isArray(r.recipients) && r.recipients.length) {
+        if (r.kind !== 'message' || r.platform !== 'instagram') e.push('recipients belong only on an Instagram message (kind: message, platform: instagram)');
+        const bad = r.recipients.find(x => !IG_HANDLE.test(String(x)));
+        if (bad !== undefined) e.push(`recipient "${bad}" must be one Instagram account like @name`);
+        const seen = new Set();
+        for (const x of r.recipients.map(x => String(x).toLowerCase())) { if (seen.has(x)) e.push(`recipient ${x} is listed twice`); seen.add(x); }
+        if (seen.has(NVR_INSTAGRAM) || seen.has('@nvr_baits')) e.push(`${NVR_INSTAGRAM} (once @nvr_baits) is NVR's own account, not a recipient`);
+      }
       if (r.store_change && r.kind !== 'store-change') e.push('store_change belongs only on kind: store-change');
       if (r.kind === 'store-change' && r.store_change) {
         const c = r.store_change;
@@ -578,7 +605,7 @@ export const TYPES = {
       return e;
     },
   },
-  // Muse's three switches, one file (data/settings/muse.md). Off unless an
+  // Muse's switches, one file (data/settings/muse.md). Off unless an
   // owner turns one on in the hub; each says who changed it and when.
   // Which owner's Claude runs the scheduled routines (owners, 12 Dec 2026).
   // Changed only from the hub (More, System status). tools/duty.mjs reads it.
@@ -659,7 +686,7 @@ export const TYPES = {
     folder: 'data/settings',
     fields: {
       ...Object.fromEntries(Object.keys(MUSE_SWITCHES).flatMap(k => [
-        [k, { type: 'enum', required: true, values: ['on', 'off'], label: MUSE_SWITCHES[k] }],
+        [k, { type: 'enum', required: !MUSE_SWITCHES_OPTIONAL.includes(k), values: ['on', 'off'], label: MUSE_SWITCHES[k] }],
         [`${k}_by`, { type: 'enum', values: OWNERS, label: 'Changed by' }],
         [`${k}_at`, { type: 'datetime', label: 'Changed at' }]])),
       ...stamp,
@@ -675,6 +702,42 @@ export const TYPES = {
       link: { type: 'text', required: true, label: 'Link' },
       caption: { type: 'text', required: true, label: 'Caption as posted' },
       ...stamp,
+    },
+  },
+  // What Muse sent for an approved Instagram message (Corey, 16 Dec 2026):
+  // one file per sending, written by Muse. Recipients are their numbers in the
+  // approval's list (1 is the first), never a name or handle; the body is the
+  // approved message exactly as sent, so the daily check can compare it.
+  'social-dm': {
+    folder: 'data/social/dms',
+    fields: {
+      approval: { type: 'text', required: true, label: 'Approved message' },
+      // The commit the ready list named for this message: the numbers in
+      // sent_to and failed_to are read against the list as it was there.
+      approved_in: { type: 'text', required: true, label: 'Approved in (commit on the ready list)' },
+      platform: { type: 'enum', required: true, values: ['instagram'], label: 'Platform' },
+      account: { type: 'enum', required: true, values: [NVR_INSTAGRAM], label: 'Sent from' },
+      sent_at: { type: 'datetime', required: true, label: 'Sent at' },
+      sent: { type: 'count', required: true, label: 'Number sent' },
+      sent_to: { type: 'numbers', label: 'Sent to (numbers in the approved list)' },
+      failed: { type: 'count', label: 'Number not sent' },
+      failed_to: { type: 'numbers', label: 'Not sent to (numbers in the approved list)' },
+      failures: { type: 'list', label: 'Why not sent' },
+      ...stamp,
+    },
+    check: r => {
+      const e = [];
+      // Numbers may be written 1 or "1".
+      const nums = k => r[k] == null ? [] : Array.isArray(r[k]) ? r[k].map(x => String(x).trim()) : [null];
+      for (const k of ['sent_to', 'failed_to']) if (nums(k).some(x => !/^[1-9]\d*$/.test(String(x)))) e.push(`${k} must list numbers from the approved list, like 1, 2, 3`);
+      if (Number.isInteger(r.sent) && nums('sent_to').length !== r.sent) e.push('sent must equal how many numbers are in sent_to');
+      if (nums('failed_to').length !== (Number.isInteger(r.failed) ? r.failed : 0)) e.push('failed must equal how many numbers are in failed_to');
+      if (nums('failed_to').length && !(Array.isArray(r.failures) && r.failures.length)) e.push('say why in failures when a message was not sent');
+      if (nums('sent_to').some(n => nums('failed_to').includes(n))) e.push('a number cannot be both sent and not sent');
+      if ((r.failures || []).some(x => /(^|\s)@\w/.test(String(x)))) e.push('failures must not name an account handle');
+      if (r.approved_in != null && !/^[0-9a-f]{7,40}$/.test(String(r.approved_in).trim())) e.push('approved_in must be the commit the ready list names, like 3f9c2ab');
+      if (r.approval && !/^data\/(approvals|social\/drafts)\/[^/\s]+(\.md)?$/.test(String(r.approval).trim())) e.push('approval must be the draft\'s path, like data/social/drafts/2027-01-09-guide-intro.md');
+      return e;
     },
   },
   // A post's figures on a day, from Muse, each figure with its source.
@@ -1157,6 +1220,7 @@ export function typeForPath(path) {
   if (/^data\/meetings\/[a-z0-9-]+\/score-(corey|james)\.md$/.test(path)) return 'meeting-score';
   if (/^data\/system\/runs\/\d{4}-\d{2}-\d{2}-\d{4}-[a-z-]+-(start|end)\.md$/.test(path)) return 'run';
   if (/^data\/social\/results\/[^/]+\.md$/.test(path)) return 'social-result';
+  if (/^data\/social\/dms\/[^/]+\.md$/.test(path)) return 'social-dm';
   if (/^data\/social\/figures\/[^/]+\.md$/.test(path)) return 'social-figures';
   if (/^data\/social\/ideas\/[^/]+\.md$/.test(path)) return 'social-idea';
   if (/^data\/social\/footage\/[^/]+\.md$/.test(path)) return 'social-footage';

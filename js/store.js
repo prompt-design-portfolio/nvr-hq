@@ -21,7 +21,7 @@ import { nowStamp } from './util.js';
 import { merge } from './merge.js';
 export { merge };
 
-const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|weekly|figures|ideas|footage|research)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting|routines|bay)\.md|mfg\/(quotes|samples|orders|deliveries|landed)\/[^/]+\.md|money\/[^/]+\.md|money\/settings\/(channels|mileage)\.md|events\/[^/]+\.md|push\/[^/]+\.md|stock\/(pours|packing|out|batches)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md|bay\/\d{4}-\d{2}-\d{2}\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md|meetings\/[a-z0-9-]+\/(meeting|notes-corey|notes-james|score-corey|score-james)\.md)$/;
+const WANT = /^data\/(crm\/[^/]+\/(contact\.md|log\/[^/]+\.md)|tasks\/[^/]+\.md|captures\/[^/]+\.md|approvals\/[^/]+\.md|social\/(drafts|results|dms|weekly|figures|ideas|footage|research)\/[^/]+\.md|products\/[^/]+\.md|waitlist\/[^/]+\.md|drops\/[^/]+\.md|briefings\/[^/]+\.md|settings\/(corey|james|muse|prospecting|routines|bay)\.md|mfg\/(quotes|samples|orders|deliveries|landed)\/[^/]+\.md|money\/[^/]+\.md|money\/settings\/(channels|mileage)\.md|events\/[^/]+\.md|push\/[^/]+\.md|stock\/(pours|packing|out|batches)\/[^/]+\.md|scorecard\/\d{4}-\d{2}-\d{2}\.md|lab\/(dyes|recipes)\/[^/]+\.json|launch\/[^/]+\.yaml|team\.yaml|system\/(schedule\.yaml|runs\/[^/]+\.md|bay\/\d{4}-\d{2}-\d{2}\.md)|digests\/[^/]+\.md|feedback\/[^/]+\.md|system\/errors\/[^/]+\.md|improvements\/(proposals|reviews)\/[^/]+\.md|meetings\/[a-z0-9-]+\/(meeting|notes-corey|notes-james|score-corey|score-james)\.md)$/;
 // The Pour Recipe Lab itself, as delivered; the hub opens it unchanged.
 export const LAB_HTML = 'imports/pourlab/index.html';
 // Files whose version the phone keeps track of: every record and photo, the
@@ -566,6 +566,7 @@ export function data() {
     captures: recs(/^data\/captures\/[^/]+\.md$/),
     approvals: recs(/^data\/(approvals|social\/drafts)\/[^/]+\.md$/),
     socialResults: recs(/^data\/social\/results\/[^/]+\.md$/),
+    socialDms: recs(/^data\/social\/dms\/[^/]+\.md$/),
     socialWeeks: recs(/^data\/social\/weekly\/[^/]+\.md$/),
     socialFigures: recs(/^data\/social\/figures\/[^/]+\.md$/),
     ideas: recs(/^data\/social\/ideas\/[^/]+\.md$/),

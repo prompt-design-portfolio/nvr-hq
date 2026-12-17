@@ -176,8 +176,6 @@ const idOf = a => a.id || String(a.path || '').split('/').pop().replace(/\.md$/,
 function approvalsCard(b, ends, sched, now) {
   const today = md(now).date;
   const caps = (sched.routines || []).find(r => r.id === 'captures');
-  const waiting = (b.approvals || []).filter(a => a.status === 'approved' && OUTWARD.includes(a.kind))
-    .sort((a, z) => String(a.decided_at).localeCompare(String(z.decided_at)));
   const lines = [], card = { id: 'approvals', title: 'Approved items', colour: 'green', lines, next: null };
   // The newest refusal recorded for each item, by its reference.
   const refusals = {};
@@ -186,11 +184,21 @@ function approvalsCard(b, ends, sched, now) {
   // A refusal counts only if it came after the latest approval: approving
   // it again clears it.
   const refusalOf = a => { const r = refusals[approvalRef(idOf(a))]; return r && !(ms(a.decided_at) > r.at) ? r : null; };
+  // An approved Instagram message is never carried out by a run (Corey,
+  // 16 Dec 2026): Muse sends it when an owner names it, or an owner sends it
+  // by hand. It is never late; it shows here only if a run refused it (for
+  // example notes in its text), and is otherwise counted apart until Muse
+  // records a sending.
+  const igMessage = a => a.kind === 'message' && a.platform === 'instagram';
+  const started = new Set((b.socialDms || []).map(r => String(r.approval || '').trim().replace(/\.md$/, '').split('/').pop()));
+  const waiting = (b.approvals || []).filter(a => a.status === 'approved' && OUTWARD.includes(a.kind) && (!igMessage(a) || refusalOf(a)))
+    .sort((a, z) => String(a.decided_at).localeCompare(String(z.decided_at)));
+  const igApproved = (b.approvals || []).filter(a => a.status === 'approved' && igMessage(a) && !refusalOf(a) && !started.has(idOf(a))).length;
   const refused = waiting.filter(refusalOf);
   const grace = (sched.grace_minutes ?? 30) * MIN;
   const capsSince = Number.isFinite(ms(caps?.active_since)) ? ms(caps.active_since) : -Infinity;
   const overdue = waiting.filter(a => {
-    if (!caps || caps.paused || refusalOf(a)) return false;
+    if (!caps || caps.paused || refusalOf(a) || igMessage(a)) return false;
     return slots(caps, Math.max(ms(a.decided_at), capsSince), now - grace).length > 0;
   });
   if (!waiting.length) lines.push('Nothing approved is waiting to be carried out.');
@@ -199,6 +207,7 @@ function approvalsCard(b, ends, sched, now) {
   if (waiting.length > 5) lines.push(`- and ${waiting.length - 5} more in Approvals`);
   const done = (b.approvals || []).filter(a => a.status === 'done' && OUTWARD.includes(a.kind) && a.done_at && md(ms(a.done_at)).date === today).length;
   if (done) lines.push(`${plural(done, 'item')} carried out today.`);
+  if (igApproved) lines.push(`${plural(igApproved, 'approved Instagram message')} not started, for Muse (when you name it) or for you to send by hand: not a run's job.`);
   if (refused.length) { card.colour = 'red'; card.next = 'Open the refused item in Approvals: if the reason is something you can fix, fix it and approve it again; it is tried again at the next run.'; }
   else if (overdue.length) { card.colour = 'amber'; card.next = 'A run should have carried it out by now: look at the Captures and approved items card above.'; }
   else if (waiting.length && (!caps || caps.paused)) { card.colour = 'grey'; lines.push('They wait because the routines are paused.'); }
