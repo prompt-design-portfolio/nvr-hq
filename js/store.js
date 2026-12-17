@@ -221,6 +221,18 @@ const sameRec = (a, b) => {
 };
 const sameField = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+// The problems a change brings in. A problem the record already had before
+// this change does not stop the owner saving (so an owner can always reject a
+// draft an agent or Muse saved wrongly, James, 16 Dec 2026), except that an
+// approval needs a record with no problems at all.
+export function newProblems(type, fields, before) {
+  const errs = validate(type, fields);
+  if (!errs.length || !before || (type === 'approval' && fields.status === 'approved')) return errs;
+  const { body, path, id, pending, ...b } = before;
+  const old = new Set(validate(type, b));
+  return errs.filter(e => !old.has(e));
+}
+
 export async function save(path, rec, { base = null, message, photo = null, photos = null, mustMatch = [] } = {}) {
   const type = isJson(path) ? null : typeForPath(path);
   let full = { ...rec, updated_by: S.me, updated_at: nowStamp() };
@@ -244,7 +256,7 @@ export async function save(path, rec, { base = null, message, photo = null, phot
   photos = photos || (photo ? [photo] : []);
   const errs = !isJson(path) && !type ? [NEEDS_UPDATE] : isJson(path) ? labCheck(path, full, photos) : validate(type, fields);
   if (errs[0] === NEEDS_UPDATE || needsUpdate(errs)) { showUpdateBar(NEEDS_UPDATE); return [NEEDS_UPDATE]; }
-  if (errs.length) return errs;
+  if (errs.length && (isJson(path) || newProblems(type, fields, base).length)) return isJson(path) ? errs : newProblems(type, fields, base);
   const inFlight = S.queue.find(o => o.path === path && o.sending);
   const op = {
     id: crypto.randomUUID(), path, type, base, next: full,
@@ -430,7 +442,7 @@ async function send(op) {
     // discuss). If not, stop and ask, as for a change that moved on.
     if (op.type && !isJson(op.path)) {
       const { body, ...fields } = merged;
-      if (validate(op.type, fields).length) {
+      if (newProblems(op.type, fields, theirs).length) {
         op.stuck = true; op.error = 'Not saved. ' + STALE;
         S.files[op.path] = { sha: remote.sha, text: remote.text };
         problem({ what: 'clash', record: op.path });
@@ -503,7 +515,7 @@ export async function resolve(opId, keep) {
   // A combined record must still be valid; if not, stop and ask.
   if (S.queue.includes(op) && op.type && !isJson(op.path)) {
     const { body, ...fields } = op.next;
-    if (validate(op.type, fields).length) {
+    if (newProblems(op.type, fields, theirs).length) {
       op.stuck = true; op.error = 'Not saved. ' + STALE;
       S.files[op.path] = { sha: theirsSha, text: serialize(op.path, op.type, theirs) };
     }

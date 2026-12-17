@@ -227,6 +227,8 @@ function gateCard(b, ends, sched, now) {
   const digests = (b.digests || []).filter(d => d.date === today).length;
   const lines = [], card = { id: 'gate', title: 'Send gate and settings', colour: 'green', lines, next: null };
   lines.push(last ? `Settings check: ${last.settings_check === 'pass' ? 'passed' : 'FAILED'}, ${when(ms(last.finished_at || last.started_at), now)}.` : 'Settings check: none recorded yet.');
+  const tc = newestWith(ends, 'tool_check');
+  if (tc) lines.push(`Tool check: passed, ${tc.tool_check === 'no store tools visible' ? 'no store tools visible' : 'store tools visible and the store gate refused them, as it should'}, ${when(ms(tc.finished_at || tc.started_at), now)}.`);
   const probe = newestWith(ends, 'gate_check');
   if (probe) lines.push(`Send gate probe: ${probe.gate_check === 'refused' ? 'refused as it should be' : probe.gate_check === 'sent' ? 'NOT refused' : 'not run'}, ${when(ms(probe.finished_at || probe.started_at), now)}.`);
   lines.push(`Outward actions today: ${outward} of ${DAILY_LIMIT}${digests ? ` (plus ${plural(digests, 'digest')}, which do not count)` : ''}.`);

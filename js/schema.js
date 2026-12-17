@@ -394,6 +394,11 @@ export const TYPES = {
         // 2026); it is still not a post, so it can never be on the ready list.
         if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
         if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
+      } else if (r.kind === 'message') {
+        // A message may say which app it is for, such as an Instagram DM an
+        // owner sends by hand (Muse, 16 Dec 2026). It is never posted.
+        if (r.media || r.post_at) e.push('media and post_at belong only on kind: post');
+        if (r.platform && !(r.platform in PLATFORMS)) e.push('platform must be instagram or facebook');
       } else if (r.platform || r.media || r.post_at) e.push('platform, media and post_at belong only on kind: post');
       if (r.kind !== 'post' && (r.bay_day || r.bay_fingerprint)) e.push('bay_day and bay_fingerprint belong only on a post');
       if (r.store_change && r.kind !== 'store-change') e.push('store_change belongs only on kind: store-change');
@@ -525,6 +530,7 @@ export const TYPES = {
       refused: { type: 'list', label: 'Refused (approval: reason)' },
       skipped: { type: 'list', label: 'Skipped, and why' },
       settings_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Settings check' },
+      tool_check: { type: 'enum', values: ['store tools visible, gate refused them', 'no store tools visible'], label: 'Tool check' },
       gate_check: { type: 'enum', values: ['refused', 'sent', 'not-run'], label: 'Send gate probe' },
       full_check: { type: 'enum', values: ['pass', 'fail', 'not-run'], label: 'Full check' },
       muse_check: { type: 'enum', values: ['clear', 'warnings', 'not-run'], label: 'Muse check' },
@@ -535,7 +541,7 @@ export const TYPES = {
     },
     check(r) {
       const e = [];
-      const endOnly = ['finished_at', 'finished', 'captures_filed', 'approved_done', 'briefings_written', 'digests_sent', 'refused', 'skipped', 'settings_check', 'gate_check', 'full_check', 'muse_check', 'muse_warnings', 'error'];
+      const endOnly = ['finished_at', 'finished', 'captures_filed', 'approved_done', 'briefings_written', 'digests_sent', 'refused', 'skipped', 'settings_check', 'tool_check', 'gate_check', 'full_check', 'muse_check', 'muse_warnings', 'error'];
       if (r.phase === 'start') for (const k of endOnly) if (r[k] !== undefined) e.push(`a start record has no ${k}`);
       if (r.phase === 'end' && (r.finished === undefined || !r.finished_at)) e.push('an end record needs finished and finished_at');
       if (r.phase === 'end' && r.finished === false && !r.error) e.push('a run that did not finish needs an error in plain words');
